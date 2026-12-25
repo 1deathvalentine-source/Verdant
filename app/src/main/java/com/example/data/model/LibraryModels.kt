@@ -89,6 +89,7 @@ data class AppSettings(
     val activeThemeId: String = "emerald_black",
     val customThemesJson: String = "",
     val animationsEnabled: Boolean = true,
+    val launchAnimationEnabled: Boolean = true,
     val artworkGlowEnabled: Boolean = true,
     val gaplessPlayback: Boolean = true,
     val crossfadeSeconds: Int = 0,

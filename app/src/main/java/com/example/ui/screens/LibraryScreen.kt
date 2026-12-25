@@ -1,5 +1,16 @@
 package com.example.ui.screens
 
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideOutHorizontally
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -46,6 +57,7 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -53,11 +65,14 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import kotlinx.coroutines.delay
 import com.example.data.model.Album
 import com.example.data.model.Artist
 import com.example.data.model.LibrarySnapshot
@@ -100,56 +115,24 @@ fun LibraryScreen(
     onRenamePlaylistClick: (PlaylistSummary) -> Unit,
     onDeletePlaylistClick: (PlaylistSummary) -> Unit,
     bottomPadding: PaddingValues,
+    animationsEnabled: Boolean = true,
+    searchFocusRequest: Int = 0,
+    onSearchFocusConsumed: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     val palette = VerdantThemeTokens.palette
     var showSortMenu by remember { mutableStateOf(false) }
+    val searchFocusRequester = remember { FocusRequester() }
 
-    val q = searchQuery.trim().lowercase()
-
-    val filteredTracks = remember(library.allTracks, q, sortOrder) {
-        val base = if (q.isEmpty()) library.allTracks else library.allTracks.filter {
-            it.title.lowercase().contains(q) ||
-                it.artist.lowercase().contains(q) ||
-                it.album.lowercase().contains(q)
-        }
-        when (sortOrder) {
-            SortOrder.TITLE -> base.sortedBy { it.title.lowercase() }
-            SortOrder.ARTIST -> base.sortedWith(compareBy({ it.artist.lowercase() }, { it.title.lowercase() }))
-            SortOrder.ALBUM -> base.sortedWith(compareBy({ it.album.lowercase() }, { it.trackNumber }))
-            SortOrder.RECENT -> base.sortedByDescending { it.dateAddedMs }
+    LaunchedEffect(searchFocusRequest) {
+        if (searchFocusRequest > 0) {
+            delay(if (animationsEnabled) 180L else 40L)
+            runCatching { searchFocusRequester.requestFocus() }
+            onSearchFocusConsumed()
         }
     }
 
-    val filteredFavorites = remember(library.favoriteTracks, q) {
-        if (q.isEmpty()) library.favoriteTracks else library.favoriteTracks.filter {
-            it.title.lowercase().contains(q) || it.artist.lowercase().contains(q) || it.album.lowercase().contains(q)
-        }
-    }
-
-    val filteredRecent = remember(library.recentTracks, q) {
-        if (q.isEmpty()) library.recentTracks else library.recentTracks.filter {
-            it.title.lowercase().contains(q) || it.artist.lowercase().contains(q) || it.album.lowercase().contains(q)
-        }
-    }
-
-    val filteredAlbums = remember(library.albums, q) {
-        if (q.isEmpty()) library.albums else library.albums.filter {
-            it.name.lowercase().contains(q) || it.artist.lowercase().contains(q)
-        }
-    }
-
-    val filteredArtists = remember(library.artists, q) {
-        if (q.isEmpty()) library.artists else library.artists.filter {
-            it.name.lowercase().contains(q)
-        }
-    }
-
-    val filteredPlaylists = remember(library.playlists, q) {
-        if (q.isEmpty()) library.playlists else library.playlists.filter {
-            it.name.lowercase().contains(q)
-        }
-    }
+    val q = remember(searchQuery) { searchQuery.trim().lowercase() }
 
     Box(modifier = modifier.fillMaxSize()) {
         Column(
@@ -182,25 +165,27 @@ fun LibraryScreen(
                             tint = palette.textPrimary
                         )
                     }
-                    DropdownMenu(
-                        expanded = showSortMenu,
-                        onDismissRequest = { showSortMenu = false },
-                        containerColor = palette.elevatedSurface
-                    ) {
-                        SortOrder.entries.forEach { order ->
-                            DropdownMenuItem(
-                                text = {
-                                    Text(
-                                        text = order.label,
-                                        color = if (order == sortOrder) palette.accent else palette.textPrimary,
-                                        fontWeight = if (order == sortOrder) FontWeight.Bold else FontWeight.Normal
-                                    )
-                                },
-                                onClick = {
-                                    showSortMenu = false
-                                    onSortOrderChange(order)
-                                }
-                            )
+                    if (showSortMenu) {
+                        DropdownMenu(
+                            expanded = true,
+                            onDismissRequest = { showSortMenu = false },
+                            containerColor = palette.elevatedSurface
+                        ) {
+                            SortOrder.entries.forEach { order ->
+                                DropdownMenuItem(
+                                    text = {
+                                        Text(
+                                            text = order.label,
+                                            color = if (order == sortOrder) palette.accent else palette.textPrimary,
+                                            fontWeight = if (order == sortOrder) FontWeight.Bold else FontWeight.Normal
+                                        )
+                                    },
+                                    onClick = {
+                                        showSortMenu = false
+                                        onSortOrderChange(order)
+                                    }
+                                )
+                            }
                         }
                     }
                 }
@@ -242,6 +227,7 @@ fun LibraryScreen(
                 modifier = Modifier
                     .fillMaxWidth()
                     .padding(horizontal = 20.dp, vertical = 6.dp)
+                    .focusRequester(searchFocusRequester)
                     .testTag("library_search_input")
             )
 
@@ -278,24 +264,62 @@ fun LibraryScreen(
                 }
             }
 
-            // Tab Content
-            when (selectedTab) {
-                0 -> TrackListContent(
-                    tracks = filteredTracks,
-                    emptyTitle = if (q.isEmpty()) "В папке пока нет аудиофайлов" else "Ничего не найдено",
-                    emptySubtitle = if (q.isEmpty()) "Добавьте MP3, FLAC, M4A, WAV или OGG в выбранную папку." else "Попробуйте изменить запрос.",
-                    contextLabel = "Все песни",
-                    currentTrackKey = currentTrackKey,
-                    onPlayTracks = onPlayTracks,
-                    onToggleFavorite = onToggleFavorite,
-                    onPlayNext = onPlayNext,
-                    onAddToQueue = onAddToQueue,
-                    onAddToPlaylist = onAddToPlaylist,
-                    onShowTrackInfo = onShowTrackInfo,
-                    bottomPadding = bottomPadding
-                )
+            // Tab Content with fast GPU directional slide + fade (no SizeTransform double layout)
+            AnimatedContent(
+                targetState = selectedTab,
+                transitionSpec = {
+                    if (!animationsEnabled) {
+                        fadeIn(tween(0)).togetherWith(fadeOut(tween(0)))
+                    } else {
+                        val dir = if (targetState >= initialState) 1 else -1
+                        (fadeIn(tween(180, easing = FastOutSlowInEasing)) +
+                            slideInHorizontally(tween(200, easing = FastOutSlowInEasing)) { dir * (it / 12) })
+                            .togetherWith(
+                                fadeOut(tween(120, easing = FastOutSlowInEasing)) +
+                                    slideOutHorizontally(tween(160, easing = FastOutSlowInEasing)) { -dir * (it / 16) }
+                            )
+                    }
+                },
+                label = "libraryTabTransition",
+                modifier = Modifier.weight(1f)
+            ) { tabIndex ->
+                when (tabIndex) {
+                0 -> {
+                    val filteredTracks = remember(library.allTracks, q, sortOrder) {
+                        val base = if (q.isEmpty()) library.allTracks else library.allTracks.filter {
+                            it.title.lowercase().contains(q) ||
+                                it.artist.lowercase().contains(q) ||
+                                it.album.lowercase().contains(q)
+                        }
+                        when (sortOrder) {
+                            SortOrder.TITLE -> base.sortedBy { it.title.lowercase() }
+                            SortOrder.ARTIST -> base.sortedWith(compareBy({ it.artist.lowercase() }, { it.title.lowercase() }))
+                            SortOrder.ALBUM -> base.sortedWith(compareBy({ it.album.lowercase() }, { it.trackNumber }))
+                            SortOrder.RECENT -> base.sortedByDescending { it.dateAddedMs }
+                        }
+                    }
+                    TrackListContent(
+                        tracks = filteredTracks,
+                        emptyTitle = if (q.isEmpty()) "В папке пока нет аудиофайлов" else "Ничего не найдено",
+                        emptySubtitle = if (q.isEmpty()) "Добавьте MP3, FLAC, M4A, WAV или OGG в выбранную папку." else "Попробуйте изменить запрос.",
+                        contextLabel = "Все песни",
+                        currentTrackKey = currentTrackKey,
+                        onPlayTracks = onPlayTracks,
+                        onToggleFavorite = onToggleFavorite,
+                        onPlayNext = onPlayNext,
+                        onAddToQueue = onAddToQueue,
+                        onAddToPlaylist = onAddToPlaylist,
+                        onShowTrackInfo = onShowTrackInfo,
+                        bottomPadding = bottomPadding
+                    )
+                }
 
                 1 -> {
+                    val filteredAlbums = remember(library.albums, q) {
+                        if (q.isEmpty()) library.albums else library.albums.filter {
+                            it.name.lowercase().contains(q) || it.artist.lowercase().contains(q)
+                        }
+                    }
                     if (filteredAlbums.isEmpty()) {
                         EmptyLibraryNotice("Нет альбомов", "Добавьте треки с метаданными альбома.")
                     } else {
@@ -310,7 +334,11 @@ fun LibraryScreen(
                             horizontalArrangement = Arrangement.spacedBy(14.dp),
                             verticalArrangement = Arrangement.spacedBy(18.dp)
                         ) {
-                            items(filteredAlbums, key = { it.id }) { album ->
+                            items(
+                                items = filteredAlbums,
+                                key = { it.id },
+                                contentType = { "album_card" }
+                            ) { album ->
                                 Column(
                                     modifier = Modifier
                                         .clip(RoundedCornerShape(16.dp))
@@ -349,6 +377,11 @@ fun LibraryScreen(
                 }
 
                 2 -> {
+                    val filteredArtists = remember(library.artists, q) {
+                        if (q.isEmpty()) library.artists else library.artists.filter {
+                            it.name.lowercase().contains(q)
+                        }
+                    }
                     if (filteredArtists.isEmpty()) {
                         EmptyLibraryNotice("Нет исполнителей", "Здесь появятся исполнители из вашей папки.")
                     } else {
@@ -361,7 +394,11 @@ fun LibraryScreen(
                             ),
                             verticalArrangement = Arrangement.spacedBy(4.dp)
                         ) {
-                            items(filteredArtists, key = { it.id }) { artist ->
+                            items(
+                                items = filteredArtists,
+                                key = { it.id },
+                                contentType = { "artist_row" }
+                            ) { artist ->
                                 Row(
                                     modifier = Modifier
                                         .fillMaxWidth()
@@ -410,6 +447,11 @@ fun LibraryScreen(
                 }
 
                 3 -> {
+                    val filteredPlaylists = remember(library.playlists, q) {
+                        if (q.isEmpty()) library.playlists else library.playlists.filter {
+                            it.name.lowercase().contains(q)
+                        }
+                    }
                     if (filteredPlaylists.isEmpty()) {
                         EmptyLibraryNotice("Нет плейлистов", "Нажмите «+», чтобы создать свой первый плейлист.")
                     } else {
@@ -422,7 +464,11 @@ fun LibraryScreen(
                             ),
                             verticalArrangement = Arrangement.spacedBy(6.dp)
                         ) {
-                            items(filteredPlaylists, key = { it.id }) { pl ->
+                            items(
+                                items = filteredPlaylists,
+                                key = { it.id },
+                                contentType = { "playlist_row" }
+                            ) { pl ->
                                 var menuOpen by remember { mutableStateOf(false) }
                                 Row(
                                     modifier = Modifier
@@ -458,25 +504,27 @@ fun LibraryScreen(
                                         IconButton(onClick = { menuOpen = true }) {
                                             Icon(Icons.Rounded.MoreVert, contentDescription = "Ещё", tint = palette.textSecondary)
                                         }
-                                        DropdownMenu(
-                                            expanded = menuOpen,
-                                            onDismissRequest = { menuOpen = false },
-                                            containerColor = palette.elevatedSurface
-                                        ) {
-                                            DropdownMenuItem(
-                                                text = { Text("Переименовать", color = palette.textPrimary) },
-                                                onClick = {
-                                                    menuOpen = false
-                                                    onRenamePlaylistClick(pl)
-                                                }
-                                            )
-                                            DropdownMenuItem(
-                                                text = { Text("Удалить", color = MaterialTheme.colorScheme.error) },
-                                                onClick = {
-                                                    menuOpen = false
-                                                    onDeletePlaylistClick(pl)
-                                                }
-                                            )
+                                        if (menuOpen) {
+                                            DropdownMenu(
+                                                expanded = true,
+                                                onDismissRequest = { menuOpen = false },
+                                                containerColor = palette.elevatedSurface
+                                            ) {
+                                                DropdownMenuItem(
+                                                    text = { Text("Переименовать", color = palette.textPrimary) },
+                                                    onClick = {
+                                                        menuOpen = false
+                                                        onRenamePlaylistClick(pl)
+                                                    }
+                                                )
+                                                DropdownMenuItem(
+                                                    text = { Text("Удалить", color = MaterialTheme.colorScheme.error) },
+                                                    onClick = {
+                                                        menuOpen = false
+                                                        onDeletePlaylistClick(pl)
+                                                    }
+                                                )
+                                            }
                                         }
                                     }
                                 }
@@ -485,47 +533,66 @@ fun LibraryScreen(
                     }
                 }
 
-                4 -> TrackListContent(
-                    tracks = filteredFavorites,
-                    emptyTitle = "Избранное пусто",
-                    emptySubtitle = "Нажимайте на сердце рядом с любимыми треками.",
-                    contextLabel = "Избранное",
-                    currentTrackKey = currentTrackKey,
-                    onPlayTracks = onPlayTracks,
-                    onToggleFavorite = onToggleFavorite,
-                    onPlayNext = onPlayNext,
-                    onAddToQueue = onAddToQueue,
-                    onAddToPlaylist = onAddToPlaylist,
-                    onShowTrackInfo = onShowTrackInfo,
-                    bottomPadding = bottomPadding
-                )
+                4 -> {
+                    val filteredFavorites = remember(library.favoriteTracks, q) {
+                        if (q.isEmpty()) library.favoriteTracks else library.favoriteTracks.filter {
+                            it.title.lowercase().contains(q) || it.artist.lowercase().contains(q) || it.album.lowercase().contains(q)
+                        }
+                    }
+                    TrackListContent(
+                        tracks = filteredFavorites,
+                        emptyTitle = "Избранное пусто",
+                        emptySubtitle = "Нажимайте на сердце рядом с любимыми треками.",
+                        contextLabel = "Избранное",
+                        currentTrackKey = currentTrackKey,
+                        onPlayTracks = onPlayTracks,
+                        onToggleFavorite = onToggleFavorite,
+                        onPlayNext = onPlayNext,
+                        onAddToQueue = onAddToQueue,
+                        onAddToPlaylist = onAddToPlaylist,
+                        onShowTrackInfo = onShowTrackInfo,
+                        bottomPadding = bottomPadding
+                    )
+                }
 
-                5 -> TrackListContent(
-                    tracks = filteredRecent,
-                    emptyTitle = "История пока пуста",
-                    emptySubtitle = "Здесь появятся треки, которые вы недавно слушали.",
-                    contextLabel = "Недавно прослушанные",
-                    currentTrackKey = currentTrackKey,
-                    onPlayTracks = onPlayTracks,
-                    onToggleFavorite = onToggleFavorite,
-                    onPlayNext = onPlayNext,
-                    onAddToQueue = onAddToQueue,
-                    onAddToPlaylist = onAddToPlaylist,
-                    onShowTrackInfo = onShowTrackInfo,
-                    bottomPadding = bottomPadding
-                )
+                5 -> {
+                    val filteredRecent = remember(library.recentTracks, q) {
+                        if (q.isEmpty()) library.recentTracks else library.recentTracks.filter {
+                            it.title.lowercase().contains(q) || it.artist.lowercase().contains(q) || it.album.lowercase().contains(q)
+                        }
+                    }
+                    TrackListContent(
+                        tracks = filteredRecent,
+                        emptyTitle = "История пока пуста",
+                        emptySubtitle = "Здесь появятся треки, которые вы недавно слушали.",
+                        contextLabel = "Недавно прослушанные",
+                        currentTrackKey = currentTrackKey,
+                        onPlayTracks = onPlayTracks,
+                        onToggleFavorite = onToggleFavorite,
+                        onPlayNext = onPlayNext,
+                        onAddToQueue = onAddToQueue,
+                        onAddToPlaylist = onAddToPlaylist,
+                        onShowTrackInfo = onShowTrackInfo,
+                        bottomPadding = bottomPadding
+                    )
+                }
+                }
             }
         }
 
-        if (selectedTab == 3) {
+        AnimatedVisibility(
+            visible = selectedTab == 3,
+            enter = if (animationsEnabled) scaleIn(tween(200)) + fadeIn(tween(180)) else fadeIn(tween(0)),
+            exit = if (animationsEnabled) scaleOut(tween(160)) + fadeOut(tween(140)) else fadeOut(tween(0)),
+            modifier = Modifier
+                .align(Alignment.BottomEnd)
+                .padding(end = 20.dp, bottom = bottomPadding.calculateBottomPadding() + 16.dp)
+        ) {
             FloatingActionButton(
                 onClick = onCreatePlaylistClick,
                 containerColor = palette.accent,
                 contentColor = palette.onAccent,
-                modifier = Modifier
-                    .align(Alignment.BottomEnd)
-                    .padding(end = 20.dp, bottom = bottomPadding.calculateBottomPadding() + 16.dp)
-                    .testTag("create_playlist_fab")
+                modifier = Modifier.testTag("create_playlist_fab")
             ) {
                 Icon(Icons.Rounded.Add, contentDescription = "Новый плейлист")
             }
@@ -560,7 +627,11 @@ private fun TrackListContent(
             ),
             verticalArrangement = Arrangement.spacedBy(2.dp)
         ) {
-            itemsIndexed(tracks, key = { idx, t -> "${t.trackKey}_$idx" }) { index, track ->
+            itemsIndexed(
+                items = tracks,
+                key = { idx, t -> "${t.trackKey}_$idx" },
+                contentType = { _, _ -> "track_row" }
+            ) { index, track ->
                 TrackRow(
                     track = track,
                     isCurrentTrack = track.trackKey == currentTrackKey,

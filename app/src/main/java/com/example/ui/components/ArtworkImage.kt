@@ -9,6 +9,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Album
 import androidx.compose.material3.Icon
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -18,11 +19,17 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
-import coil.compose.SubcomposeAsyncImage
+import coil.compose.AsyncImage
+import coil.request.ImageRequest
 import com.example.ui.theme.VerdantThemeTokens
 import java.io.File
 
+/**
+ * Lightweight, zero-subcomposition album artwork component tuned for 90/120 Hz scrolling.
+ * Fallback glyph renders directly behind AsyncImage with no File.exists() main-thread stat call.
+ */
 @Composable
 fun ArtworkImage(
     artworkPath: String?,
@@ -32,33 +39,35 @@ fun ArtworkImage(
     showVinylFallback: Boolean = false
 ) {
     val palette = VerdantThemeTokens.palette
-    val model = artworkPath?.takeIf { it.isNotBlank() }?.let { File(it) }?.takeIf { it.exists() }
+    val context = LocalContext.current
+    val hasPath = !artworkPath.isNullOrBlank()
+
+    val request = remember(artworkPath, context) {
+        if (!hasPath) null
+        else {
+            ImageRequest.Builder(context)
+                .data(File(artworkPath!!))
+                .memoryCacheKey(artworkPath)
+                .diskCacheKey(artworkPath)
+                .crossfade(false)
+                .build()
+        }
+    }
 
     Box(
         modifier = modifier
             .clip(shape)
-            .background(
-                Brush.linearGradient(
-                    colors = listOf(palette.elevatedSurface, palette.secondaryBackground)
-                )
-            ),
+            .background(palette.elevatedSurface),
         contentAlignment = Alignment.Center
     ) {
-        if (model != null) {
-            SubcomposeAsyncImage(
-                model = model,
+        FallbackArtGlyph(showVinylFallback = showVinylFallback)
+        if (request != null) {
+            AsyncImage(
+                model = request,
                 contentDescription = contentDescription,
                 contentScale = ContentScale.Crop,
-                modifier = Modifier.fillMaxSize(),
-                loading = {
-                    FallbackArtGlyph(showVinylFallback = showVinylFallback)
-                },
-                error = {
-                    FallbackArtGlyph(showVinylFallback = showVinylFallback)
-                }
+                modifier = Modifier.fillMaxSize()
             )
-        } else {
-            FallbackArtGlyph(showVinylFallback = showVinylFallback)
         }
     }
 }
@@ -66,18 +75,20 @@ fun ArtworkImage(
 @Composable
 private fun FallbackArtGlyph(showVinylFallback: Boolean) {
     val palette = VerdantThemeTokens.palette
+    val accent = palette.accent
+    val bg = palette.background
+    val surface = palette.elevatedSurface
+
+    val radialBrush = remember(accent, bg, surface) {
+        Brush.radialGradient(
+            colors = listOf(accent.copy(alpha = 0.22f), surface, bg)
+        )
+    }
+
     Box(
         modifier = Modifier
             .fillMaxSize()
-            .background(
-                Brush.radialGradient(
-                    colors = listOf(
-                        palette.accent.copy(alpha = 0.22f),
-                        palette.elevatedSurface,
-                        palette.background
-                    )
-                )
-            ),
+            .background(radialBrush),
         contentAlignment = Alignment.Center
     ) {
         if (showVinylFallback) {
@@ -85,19 +96,19 @@ private fun FallbackArtGlyph(showVinylFallback: Boolean) {
                 val r = size.minDimension / 2f
                 val center = Offset(size.width / 2f, size.height / 2f)
                 drawCircle(
-                    color = palette.accent.copy(alpha = 0.14f),
+                    color = accent.copy(alpha = 0.14f),
                     radius = r * 0.85f,
                     center = center,
                     style = Stroke(width = 1.5f)
                 )
                 drawCircle(
-                    color = palette.accent.copy(alpha = 0.24f),
+                    color = accent.copy(alpha = 0.24f),
                     radius = r * 0.56f,
                     center = center,
                     style = Stroke(width = 1.5f)
                 )
                 drawCircle(
-                    color = palette.accent.copy(alpha = 0.55f),
+                    color = accent.copy(alpha = 0.55f),
                     radius = r * 0.18f,
                     center = center
                 )
@@ -111,7 +122,7 @@ private fun FallbackArtGlyph(showVinylFallback: Boolean) {
             Icon(
                 imageVector = Icons.Rounded.Album,
                 contentDescription = null,
-                tint = palette.accent.copy(alpha = 0.72f),
+                tint = accent.copy(alpha = 0.72f),
                 modifier = Modifier.fillMaxSize(0.46f)
             )
         }

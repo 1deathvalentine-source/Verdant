@@ -1,5 +1,12 @@
 package com.example.ui.screens
 
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutVertically
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -94,6 +101,7 @@ fun HomeScreen(
     onRescan: () -> Unit,
     onChangeFolder: () -> Unit,
     bottomPadding: PaddingValues,
+    animationsEnabled: Boolean = true,
     modifier: Modifier = Modifier
 ) {
     val palette = VerdantThemeTokens.palette
@@ -138,7 +146,7 @@ fun HomeScreen(
         verticalArrangement = Arrangement.spacedBy(22.dp)
     ) {
         // Welcome Header
-        item {
+        item(key = "header", contentType = "header") {
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -163,11 +171,26 @@ fun HomeScreen(
                             color = palette.accent
                         )
                     }
-                    Text(
-                        text = greeting,
-                        style = MaterialTheme.typography.displayMedium,
-                        color = palette.textPrimary
-                    )
+                    AnimatedContent(
+                        targetState = greeting,
+                        transitionSpec = {
+                            if (animationsEnabled) {
+                                (fadeIn(tween(durationMillis = 520)) + slideInVertically(tween(durationMillis = 520)) { it / 3 })
+                                    .togetherWith(
+                                        fadeOut(tween(durationMillis = 360)) + slideOutVertically(tween(durationMillis = 360)) { -it / 3 }
+                                    )
+                            } else {
+                                fadeIn(tween(0)).togetherWith(fadeOut(tween(0)))
+                            }
+                        },
+                        label = "homeGreetingTransition"
+                    ) { text ->
+                        Text(
+                            text = text,
+                            style = MaterialTheme.typography.displayMedium,
+                            color = palette.textPrimary
+                        )
+                    }
                 }
 
                 Row(verticalAlignment = Alignment.CenterVertically) {
@@ -188,7 +211,7 @@ fun HomeScreen(
         }
 
         // Atmospheric Hero Card
-        item {
+        item(key = "hero", contentType = "hero") {
             BoxWithConstraints(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -305,7 +328,7 @@ fun HomeScreen(
         }
 
         // Quick Library Shortcuts (2x2 on phone, 4-column row on tablet)
-        item {
+        item(key = "shortcuts", contentType = "shortcuts") {
             BoxWithConstraints(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -396,7 +419,7 @@ fun HomeScreen(
 
         // Empty folder state
         if (library.allTracks.isEmpty()) {
-            item {
+            item(key = "empty_folder", contentType = "empty") {
                 Column(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -452,7 +475,7 @@ fun HomeScreen(
 
         // Recently Played
         if (library.recentTracks.isNotEmpty()) {
-            item {
+            item(key = "recent_carousel", contentType = "carousel") {
                 TrackCarouselSection(
                     title = "Недавно прослушанные",
                     tracks = library.recentTracks.take(12),
@@ -467,7 +490,7 @@ fun HomeScreen(
 
         // Favorites
         if (library.favoriteTracks.isNotEmpty()) {
-            item {
+            item(key = "favorites_carousel", contentType = "carousel") {
                 TrackCarouselSection(
                     title = "Избранные треки",
                     tracks = library.favoriteTracks.take(12),
@@ -482,7 +505,7 @@ fun HomeScreen(
 
         // Recently Added
         if (library.recentlyAddedTracks.isNotEmpty()) {
-            item {
+            item(key = "added_carousel", contentType = "carousel") {
                 TrackCarouselSection(
                     title = "Недавно добавленные",
                     tracks = library.recentlyAddedTracks.take(12),
@@ -497,7 +520,7 @@ fun HomeScreen(
 
         // Albums
         if (library.albums.isNotEmpty()) {
-            item {
+            item(key = "albums_carousel", contentType = "carousel") {
                 Column(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -512,7 +535,11 @@ fun HomeScreen(
                         contentPadding = PaddingValues(horizontal = 20.dp),
                         horizontalArrangement = Arrangement.spacedBy(14.dp)
                     ) {
-                        items(library.albums.take(12), key = { it.id }) { album ->
+                        items(
+                            items = library.albums.take(12),
+                            key = { it.id },
+                            contentType = { "album_card" }
+                        ) { album ->
                             Column(
                                 modifier = Modifier
                                     .width(148.dp)
@@ -554,7 +581,7 @@ fun HomeScreen(
 
         // Playlists
         if (library.playlists.isNotEmpty()) {
-            item {
+            item(key = "playlists_carousel", contentType = "carousel") {
                 Column(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -569,7 +596,11 @@ fun HomeScreen(
                         contentPadding = PaddingValues(horizontal = 20.dp),
                         horizontalArrangement = Arrangement.spacedBy(14.dp)
                     ) {
-                        items(library.playlists, key = { it.id }) { pl ->
+                        items(
+                            items = library.playlists,
+                            key = { it.id },
+                            contentType = { "playlist_card" }
+                        ) { pl ->
                             Column(
                                 modifier = Modifier
                                     .width(140.dp)
@@ -708,7 +739,11 @@ private fun TrackCarouselSection(
             contentPadding = PaddingValues(horizontal = 20.dp),
             horizontalArrangement = Arrangement.spacedBy(14.dp)
         ) {
-            items(tracks.size) { index ->
+            items(
+                count = tracks.size,
+                key = { idx -> "${tracks[idx].trackKey}_$idx" },
+                contentType = { "track_card" }
+            ) { index ->
                 val track = tracks[index]
                 val isCurrent = track.trackKey == currentTrackKey
                 Column(

@@ -21,6 +21,10 @@ import android.widget.RemoteViews
 import com.example.MainActivity
 import com.example.R
 import com.example.playback.VerdantServiceBridge
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.launch
 import java.io.File
 
 const val ACTION_WIDGET_PLAY_PAUSE = "com.aistudio.verdantmusic.action.WIDGET_PLAY_PAUSE"
@@ -33,7 +37,7 @@ class VerdantCompactWidgetProvider : AppWidgetProvider() {
         appWidgetManager: AppWidgetManager,
         appWidgetIds: IntArray
     ) {
-        VerdantWidgetUpdater.updateAllWidgets(context)
+        VerdantWidgetUpdater.updateAllWidgets(context.applicationContext)
     }
 }
 
@@ -43,7 +47,7 @@ class VerdantLargeWidgetProvider : AppWidgetProvider() {
         appWidgetManager: AppWidgetManager,
         appWidgetIds: IntArray
     ) {
-        VerdantWidgetUpdater.updateAllWidgets(context)
+        VerdantWidgetUpdater.updateAllWidgets(context.applicationContext)
     }
 }
 
@@ -54,19 +58,13 @@ class VerdantWidgetActionReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
         when (intent.action) {
             ACTION_WIDGET_PLAY_PAUSE -> {
-                if (!VerdantServiceBridge.togglePlayPause()) {
-                    launchMainApp(context)
-                }
+                if (!VerdantServiceBridge.togglePlayPause()) launchMainApp(context)
             }
             ACTION_WIDGET_NEXT -> {
-                if (!VerdantServiceBridge.skipNext()) {
-                    launchMainApp(context)
-                }
+                if (!VerdantServiceBridge.skipNext()) launchMainApp(context)
             }
             ACTION_WIDGET_PREV -> {
-                if (!VerdantServiceBridge.skipPrevious()) {
-                    launchMainApp(context)
-                }
+                if (!VerdantServiceBridge.skipPrevious()) launchMainApp(context)
             }
         }
     }
@@ -92,8 +90,18 @@ object VerdantWidgetUpdater {
         val bgColor: Int = Color.parseColor("#101410")
     )
 
+    private val widgetScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+
     @Volatile
     private var lastSnapshot: Snapshot = Snapshot()
+
+    // Cached rounded bitmaps so widget ticks never re-decode artwork on CPU
+    @Volatile
+    private var cachedArtKey: String? = null
+    @Volatile
+    private var cachedSmallArt: Bitmap? = null
+    @Volatile
+    private var cachedLargeArt: Bitmap? = null
 
     fun updateState(
         context: Context,
@@ -107,7 +115,7 @@ object VerdantWidgetUpdater {
         bgColor: Int? = null
     ) {
         val current = lastSnapshot
-        lastSnapshot = current.copy(
+        val next = current.copy(
             title = title ?: current.title,
             artist = artist ?: current.artist,
             artworkPath = if (title != null) artworkPath else current.artworkPath,
@@ -117,20 +125,33 @@ object VerdantWidgetUpdater {
             accentColor = accentColor ?: current.accentColor,
             bgColor = bgColor ?: current.bgColor
         )
-        updateAllWidgets(context.applicationContext)
+        lastSnapshot = next
+        val appCtx = context.applicationContext
+        widgetScope.launch {
+            updateAllWidgetsInternal(appCtx, next)
+        }
     }
 
     fun updateAllWidgets(context: Context) {
-        val manager = AppWidgetManager.getInstance(context) ?: return
+        val appCtx = context.applicationContext
         val snapshot = lastSnapshot
+        widgetScope.launch {
+            updateAllWidgetsInternal(appCtx, snapshot)
+        }
+    }
+
+    private fun updateAllWidgetsInternal(context: Context, snapshot: Snapshot) {
+        val manager = AppWidgetManager.getInstance(context) ?: return
 
         val compactIds = manager.getAppWidgetIds(ComponentName(context, VerdantCompactWidgetProvider::class.java))
+        val largeIds = manager.getAppWidgetIds(ComponentName(context, VerdantLargeWidgetProvider::class.java))
+        if (compactIds.isEmpty() && largeIds.isEmpty()) return
+
         if (compactIds.isNotEmpty()) {
             val views = buildViews(context, R.layout.widget_verdant_compact, isLarge = false, snapshot = snapshot)
             compactIds.forEach { id -> runCatching { manager.updateAppWidget(id, views) } }
         }
 
-        val largeIds = manager.getAppWidgetIds(ComponentName(context, VerdantLargeWidgetProvider::class.java))
         if (largeIds.isNotEmpty()) {
             val views = buildViews(context, R.layout.widget_verdant_large, isLarge = true, snapshot = snapshot)
             largeIds.forEach { id -> runCatching { manager.updateAppWidget(id, views) } }
@@ -151,7 +172,6 @@ object VerdantWidgetUpdater {
             if (snapshot.isPlaying) R.drawable.ic_widget_pause else R.drawable.ic_widget_play
         )
 
-        // Dynamic theme tinting on play button & brand text (API 31+ clean tinting)
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
             views.setColorStateList(
                 R.id.widget_btn_play_pause,
@@ -166,7 +186,7 @@ object VerdantWidgetUpdater {
             )
         }
 
-        val artBitmap = loadRoundedArtwork(snapshot.artworkPath, if (isLarge) 180 else 128)
+        val artBitmap = getCachedRoundedArtwork(snapshot.artworkPath, isLarge)
         if (artBitmap != null) {
             views.setImageViewBitmap(R.id.widget_artwork, artBitmap)
         } else {
@@ -195,7 +215,6 @@ object VerdantWidgetUpdater {
             }
         }
 
-        // Open MainActivity when tapping widget body or artwork
         val openIntent = Intent(context, MainActivity::class.java).apply {
             flags = Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP
         }
@@ -208,7 +227,6 @@ object VerdantWidgetUpdater {
         views.setOnClickPendingIntent(R.id.widget_root, openPending)
         views.setOnClickPendingIntent(R.id.widget_artwork, openPending)
 
-        // Transport button PendingIntents
         views.setOnClickPendingIntent(
             R.id.widget_btn_play_pause,
             actionPendingIntent(context, ACTION_WIDGET_PLAY_PAUSE, 201)
@@ -237,12 +255,37 @@ object VerdantWidgetUpdater {
         )
     }
 
-    private fun loadRoundedArtwork(path: String?, sizePx: Int): Bitmap? {
-        if (path.isNullOrBlank()) return null
+    @Synchronized
+    private fun getCachedRoundedArtwork(path: String?, isLarge: Boolean): Bitmap? {
+        if (path.isNullOrBlank()) {
+            cachedArtKey = null
+            cachedSmallArt = null
+            cachedLargeArt = null
+            return null
+        }
+        if (cachedArtKey != path) {
+            cachedArtKey = path
+            cachedSmallArt = loadRoundedArtwork(path, 128)
+            cachedLargeArt = loadRoundedArtwork(path, 180)
+        }
+        return if (isLarge) cachedLargeArt else cachedSmallArt
+    }
+
+    private fun loadRoundedArtwork(path: String, sizePx: Int): Bitmap? {
         val file = File(path)
         if (!file.exists()) return null
         return runCatching {
-            val raw = BitmapFactory.decodeFile(file.absolutePath) ?: return null
+            val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+            BitmapFactory.decodeFile(file.absolutePath, bounds)
+            var sample = 1
+            val maxDim = maxOf(bounds.outWidth, bounds.outHeight)
+            while (maxDim / sample > sizePx * 2) sample *= 2
+
+            val opts = BitmapFactory.Options().apply {
+                inSampleSize = sample
+                inPreferredConfig = Bitmap.Config.RGB_565
+            }
+            val raw = BitmapFactory.decodeFile(file.absolutePath, opts) ?: return null
             val scaled = Bitmap.createScaledBitmap(raw, sizePx, sizePx, true)
             if (scaled != raw) raw.recycle()
             val output = Bitmap.createBitmap(sizePx, sizePx, Bitmap.Config.ARGB_8888)

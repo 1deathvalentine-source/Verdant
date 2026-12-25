@@ -11,6 +11,7 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.ReadOnlyComposable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
@@ -79,41 +80,47 @@ fun VerdantTheme(
     val gradEnd by animateColorAsState(config.gradientEnd, animSpec, label = "gradEnd")
     val onAccent = contrastingOnColor(accent)
 
-    val palette = VerdantPalette(
-        background = bg,
-        secondaryBackground = secBg,
-        elevatedSurface = elevated,
-        accent = accent,
-        onAccent = onAccent,
-        secondaryAccent = secAccent,
-        textPrimary = txtPrimary,
-        textSecondary = txtSecondary,
-        divider = txtPrimary.copy(alpha = 0.08f),
-        gradientEnabled = config.gradientEnabled,
-        gradientEnd = gradEnd
-    )
+    val palette = remember(
+        bg, secBg, elevated, accent, onAccent, secAccent, txtPrimary, txtSecondary, config.gradientEnabled, gradEnd
+    ) {
+        VerdantPalette(
+            background = bg,
+            secondaryBackground = secBg,
+            elevatedSurface = elevated,
+            accent = accent,
+            onAccent = onAccent,
+            secondaryAccent = secAccent,
+            textPrimary = txtPrimary,
+            textSecondary = txtSecondary,
+            divider = txtPrimary.copy(alpha = 0.08f),
+            gradientEnabled = config.gradientEnabled,
+            gradientEnd = gradEnd
+        )
+    }
 
-    val colorScheme = darkColorScheme(
-        primary = accent,
-        onPrimary = onAccent,
-        primaryContainer = secAccent.copy(alpha = 0.28f),
-        onPrimaryContainer = txtPrimary,
-        secondary = secAccent,
-        onSecondary = contrastingOnColor(secAccent),
-        secondaryContainer = elevated,
-        onSecondaryContainer = txtPrimary,
-        tertiary = accent,
-        background = bg,
-        onBackground = txtPrimary,
-        surface = secBg,
-        onSurface = txtPrimary,
-        surfaceVariant = elevated,
-        onSurfaceVariant = txtSecondary,
-        outline = txtSecondary.copy(alpha = 0.25f),
-        outlineVariant = txtPrimary.copy(alpha = 0.08f),
-        error = VerdantDanger,
-        onError = Color.White
-    )
+    val colorScheme = remember(bg, secBg, elevated, accent, onAccent, secAccent, txtPrimary, txtSecondary) {
+        darkColorScheme(
+            primary = accent,
+            onPrimary = onAccent,
+            primaryContainer = secAccent.copy(alpha = 0.28f),
+            onPrimaryContainer = txtPrimary,
+            secondary = secAccent,
+            onSecondary = contrastingOnColor(secAccent),
+            secondaryContainer = elevated,
+            onSecondaryContainer = txtPrimary,
+            tertiary = accent,
+            background = bg,
+            onBackground = txtPrimary,
+            surface = secBg,
+            onSurface = txtPrimary,
+            surfaceVariant = elevated,
+            onSurfaceVariant = txtSecondary,
+            outline = txtSecondary.copy(alpha = 0.25f),
+            outlineVariant = txtPrimary.copy(alpha = 0.08f),
+            error = VerdantDanger,
+            onError = Color.White
+        )
+    }
 
     CompositionLocalProvider(LocalVerdantPalette provides palette) {
         MaterialTheme(

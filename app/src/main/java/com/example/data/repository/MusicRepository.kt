@@ -207,6 +207,8 @@ class MusicRepository(
     suspend fun setActiveThemeId(id: String) = prefs.setActiveThemeId(id)
     suspend fun setCustomThemesJson(json: String) = prefs.setCustomThemesJson(json)
     suspend fun setAnimationsEnabled(enabled: Boolean) = prefs.setAnimationsEnabled(enabled)
+    suspend fun setLaunchAnimationEnabled(enabled: Boolean) = prefs.setLaunchAnimationEnabled(enabled)
+    fun isLaunchAnimationEnabledSync(): Boolean = prefs.isLaunchAnimationEnabledSync()
     suspend fun setArtworkGlowEnabled(enabled: Boolean) = prefs.setArtworkGlowEnabled(enabled)
     suspend fun setGaplessPlayback(enabled: Boolean) = prefs.setGaplessPlayback(enabled)
     suspend fun setCrossfadeSeconds(seconds: Int) = prefs.setCrossfadeSeconds(seconds)

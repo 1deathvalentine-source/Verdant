@@ -56,6 +56,9 @@ fun TrackRow(
 ) {
     val palette = VerdantThemeTokens.palette
     var menuExpanded by remember { mutableStateOf(false) }
+    val durationLabel = remember(track.durationMs) {
+        if (track.durationMs > 0L) " · ${formatDuration(track.durationMs)}" else null
+    }
 
     Row(
         modifier = modifier
@@ -117,9 +120,9 @@ fun TrackRow(
                     overflow = TextOverflow.Ellipsis,
                     modifier = Modifier.weight(1f, fill = false)
                 )
-                if (track.durationMs > 0L) {
+                if (durationLabel != null) {
                     Text(
-                        text = " · ${formatDuration(track.durationMs)}",
+                        text = durationLabel,
                         style = TimecodeTextStyle,
                         color = palette.textSecondary.copy(alpha = 0.72f)
                     )
@@ -151,48 +154,50 @@ fun TrackRow(
                     modifier = Modifier.size(20.dp)
                 )
             }
-            DropdownMenu(
-                expanded = menuExpanded,
-                onDismissRequest = { menuExpanded = false },
-                containerColor = palette.elevatedSurface
-            ) {
-                DropdownMenuItem(
-                    text = { Text("Воспроизвести далее", color = palette.textPrimary) },
-                    onClick = {
-                        menuExpanded = false
-                        onPlayNext()
-                    }
-                )
-                DropdownMenuItem(
-                    text = { Text("Добавить в очередь", color = palette.textPrimary) },
-                    onClick = {
-                        menuExpanded = false
-                        onAddToQueue()
-                    }
-                )
-                DropdownMenuItem(
-                    text = { Text("Добавить в плейлист", color = palette.textPrimary) },
-                    onClick = {
-                        menuExpanded = false
-                        onAddToPlaylist()
-                    }
-                )
-                if (onRemoveFromPlaylist != null) {
+            if (menuExpanded) {
+                DropdownMenu(
+                    expanded = true,
+                    onDismissRequest = { menuExpanded = false },
+                    containerColor = palette.elevatedSurface
+                ) {
                     DropdownMenuItem(
-                        text = { Text("Убрать из плейлиста", color = MaterialTheme.colorScheme.error) },
+                        text = { Text("Воспроизвести далее", color = palette.textPrimary) },
                         onClick = {
                             menuExpanded = false
-                            onRemoveFromPlaylist()
+                            onPlayNext()
+                        }
+                    )
+                    DropdownMenuItem(
+                        text = { Text("Добавить в очередь", color = palette.textPrimary) },
+                        onClick = {
+                            menuExpanded = false
+                            onAddToQueue()
+                        }
+                    )
+                    DropdownMenuItem(
+                        text = { Text("Добавить в плейлист", color = palette.textPrimary) },
+                        onClick = {
+                            menuExpanded = false
+                            onAddToPlaylist()
+                        }
+                    )
+                    if (onRemoveFromPlaylist != null) {
+                        DropdownMenuItem(
+                            text = { Text("Убрать из плейлиста", color = MaterialTheme.colorScheme.error) },
+                            onClick = {
+                                menuExpanded = false
+                                onRemoveFromPlaylist()
+                            }
+                        )
+                    }
+                    DropdownMenuItem(
+                        text = { Text("Информация о файле", color = palette.textPrimary) },
+                        onClick = {
+                            menuExpanded = false
+                            onShowInfo()
                         }
                     )
                 }
-                DropdownMenuItem(
-                    text = { Text("Информация о файле", color = palette.textPrimary) },
-                    onClick = {
-                        menuExpanded = false
-                        onShowInfo()
-                    }
-                )
             }
         }
     }

@@ -29,6 +29,12 @@ import kotlinx.coroutines.launch
 import java.io.File
 
 @Immutable
+data class PlaybackProgress(
+    val positionMs: Long = 0L,
+    val durationMs: Long = 0L
+)
+
+@Immutable
 data class PlaybackUiState(
     val currentTrack: Track? = null,
     val queue: List<Track> = emptyList(),
@@ -73,6 +79,9 @@ class PlaybackController(
 
     private val _state = MutableStateFlow(PlaybackUiState(mediaVolume = readSystemMediaVolume()))
     val state: StateFlow<PlaybackUiState> = _state.asStateFlow()
+
+    private val _progress = MutableStateFlow(PlaybackProgress())
+    val progress: StateFlow<PlaybackProgress> = _progress.asStateFlow()
 
     private val playerListener = object : Player.Listener {
         override fun onIsPlayingChanged(isPlaying: Boolean) {
@@ -187,6 +196,7 @@ class PlaybackController(
         if (tracks.isEmpty()) return
         val safeIndex = startIndex.coerceIn(0, tracks.lastIndex)
         val request = PendingPlayRequest(tracks, safeIndex, contextLabel, startShuffled)
+        _progress.value = PlaybackProgress(0L, tracks[safeIndex].durationMs)
         _state.update {
             it.copy(
                 queue = tracks,
@@ -268,7 +278,7 @@ class PlaybackController(
 
     fun seekTo(positionMs: Long) {
         val clamped = positionMs.coerceAtLeast(0L)
-        _state.update { it.copy(positionMs = clamped) }
+        _progress.update { it.copy(positionMs = clamped) }
         controller?.seekTo(clamped)
     }
 
@@ -345,6 +355,7 @@ class PlaybackController(
         mc.stop()
         mc.clearMediaItems()
         lastReportedTrackKey = null
+        _progress.value = PlaybackProgress(0L, 0L)
         _state.update {
             it.copy(
                 queue = emptyList(),
@@ -418,12 +429,8 @@ class PlaybackController(
                 controller?.let { mc ->
                     val dur = if (mc.duration > 0L) mc.duration else _state.value.currentTrack?.durationMs ?: 0L
                     val pos = mc.currentPosition.coerceAtLeast(0L)
-                    _state.update {
-                        it.copy(
-                            positionMs = pos,
-                            durationMs = dur
-                        )
-                    }
+                    // Update ONLY _progress so root app & list screens never recompose!
+                    _progress.value = PlaybackProgress(positionMs = pos, durationMs = dur)
                     if (tick % 8 == 0) {
                         val cur = _state.value.currentTrack
                         com.example.widget.VerdantWidgetUpdater.updateState(
@@ -438,7 +445,7 @@ class PlaybackController(
                     }
                     tick++
                 }
-                delay(250L)
+                delay(200L)
             }
         }
     }
@@ -476,14 +483,16 @@ class PlaybackController(
         }
         val idx = if (count > 0) mc.currentMediaItemIndex.coerceIn(0, count - 1) else -1
         val current = if (idx in queue.indices) queue[idx] else null
+        val pos = mc.currentPosition.coerceAtLeast(0L)
         val dur = if (mc.duration > 0L) mc.duration else current?.durationMs ?: 0L
+        _progress.value = PlaybackProgress(positionMs = pos, durationMs = dur)
         _state.update {
             it.copy(
                 queue = queue,
                 currentIndex = idx,
                 currentTrack = current,
                 isPlaying = mc.isPlaying,
-                positionMs = mc.currentPosition.coerceAtLeast(0L),
+                positionMs = pos,
                 durationMs = dur,
                 shuffleEnabled = mc.shuffleModeEnabled,
                 repeatMode = fromMedia3Repeat(mc.repeatMode)

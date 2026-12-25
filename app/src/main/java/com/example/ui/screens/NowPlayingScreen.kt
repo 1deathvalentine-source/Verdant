@@ -73,17 +73,21 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.data.model.RepeatMode
 import com.example.data.model.Track
 import com.example.data.model.formatDuration
+import com.example.playback.PlaybackProgress
 import com.example.playback.PlaybackUiState
 import com.example.ui.components.AnimatedVinylRecord
 import com.example.ui.theme.TimecodeTextStyle
 import com.example.ui.theme.VerdantThemeTokens
+import kotlinx.coroutines.flow.StateFlow
 
 @Composable
 fun NowPlayingScreen(
     playbackState: PlaybackUiState,
+    progressFlow: StateFlow<PlaybackProgress>,
     ambientArtworkColor: Color?,
     artworkGlowEnabled: Boolean,
     animationsEnabled: Boolean,
@@ -109,8 +113,6 @@ fun NowPlayingScreen(
     val track = playbackState.currentTrack
     var showMoreMenu by remember { mutableStateOf(false) }
     var showVolumeSlider by remember { mutableStateOf(false) }
-    var isSeeking by remember { mutableStateOf(false) }
-    var seekFraction by remember { mutableFloatStateOf(0f) }
 
     val targetGlow = if (artworkGlowEnabled && ambientArtworkColor != null) {
         ambientArtworkColor.copy(alpha = 0.36f)
@@ -130,14 +132,6 @@ fun NowPlayingScreen(
         animationSpec = spring(dampingRatio = 0.55f, stiffness = 360f),
         label = "playScale"
     )
-
-    val progress = if (isSeeking) {
-        seekFraction
-    } else if (playbackState.durationMs > 0L) {
-        (playbackState.positionMs.toFloat() / playbackState.durationMs.toFloat()).coerceIn(0f, 1f)
-    } else {
-        0f
-    }
 
     var dragAccum by remember { mutableFloatStateOf(0f) }
 
@@ -327,49 +321,11 @@ fun NowPlayingScreen(
                         }
                     }
 
-                    // Seek bar + timecodes
-                    Column(modifier = Modifier.fillMaxWidth()) {
-                        Slider(
-                            value = progress,
-                            onValueChange = {
-                                isSeeking = true
-                                seekFraction = it
-                            },
-                            onValueChangeFinished = {
-                                val targetMs = (seekFraction * playbackState.durationMs).toLong()
-                                isSeeking = false
-                                onSeekTo(targetMs)
-                            },
-                            colors = SliderDefaults.colors(
-                                thumbColor = palette.accent,
-                                activeTrackColor = palette.accent,
-                                inactiveTrackColor = palette.textPrimary.copy(alpha = 0.14f)
-                            ),
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .testTag("player_seek_bar")
-                        )
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(horizontal = 4.dp),
-                            horizontalArrangement = Arrangement.SpaceBetween
-                        ) {
-                            val shownPos = if (isSeeking) {
-                                (seekFraction * playbackState.durationMs).toLong()
-                            } else playbackState.positionMs
-                            Text(
-                                text = formatDuration(shownPos),
-                                style = TimecodeTextStyle,
-                                color = palette.textSecondary
-                            )
-                            Text(
-                                text = formatDuration(playbackState.durationMs),
-                                style = TimecodeTextStyle,
-                                color = palette.textSecondary
-                            )
-                        }
-                    }
+                    // Seek bar + timecodes isolated in leaf composable
+                    PlayerSeekSection(
+                        progressFlow = progressFlow,
+                        onSeekTo = onSeekTo
+                    )
 
                     // Primary transport controls
                     Row(
@@ -638,6 +594,70 @@ fun NowPlayingScreen(
                     controlsSection()
                 }
             }
+        }
+    }
+}
+
+@Composable
+private fun PlayerSeekSection(
+    progressFlow: StateFlow<PlaybackProgress>,
+    onSeekTo: (Long) -> Unit
+) {
+    val palette = VerdantThemeTokens.palette
+    val progressState by progressFlow.collectAsStateWithLifecycle()
+    var isSeeking by remember { mutableStateOf(false) }
+    var seekFraction by remember { mutableFloatStateOf(0f) }
+
+    val durationMs = progressState.durationMs
+    val positionMs = progressState.positionMs
+    val progress = if (isSeeking) {
+        seekFraction
+    } else if (durationMs > 0L) {
+        (positionMs.toFloat() / durationMs.toFloat()).coerceIn(0f, 1f)
+    } else {
+        0f
+    }
+
+    Column(modifier = Modifier.fillMaxWidth()) {
+        Slider(
+            value = progress,
+            onValueChange = {
+                isSeeking = true
+                seekFraction = it
+            },
+            onValueChangeFinished = {
+                val targetMs = (seekFraction * durationMs).toLong()
+                isSeeking = false
+                onSeekTo(targetMs)
+            },
+            colors = SliderDefaults.colors(
+                thumbColor = palette.accent,
+                activeTrackColor = palette.accent,
+                inactiveTrackColor = palette.textPrimary.copy(alpha = 0.14f)
+            ),
+            modifier = Modifier
+                .fillMaxWidth()
+                .testTag("player_seek_bar")
+        )
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 4.dp),
+            horizontalArrangement = Arrangement.SpaceBetween
+        ) {
+            val shownPos = if (isSeeking) {
+                (seekFraction * durationMs).toLong()
+            } else positionMs
+            Text(
+                text = formatDuration(shownPos),
+                style = TimecodeTextStyle,
+                color = palette.textSecondary
+            )
+            Text(
+                text = formatDuration(durationMs),
+                style = TimecodeTextStyle,
+                color = palette.textSecondary
+            )
         }
     }
 }

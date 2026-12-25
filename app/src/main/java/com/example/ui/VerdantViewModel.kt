@@ -15,6 +15,7 @@ import com.example.data.model.SortOrder
 import com.example.data.model.Track
 import com.example.data.scanner.ArtworkPaletteCache
 import com.example.playback.AudioEffectsState
+import com.example.playback.PlaybackProgress
 import com.example.playback.PlaybackUiState
 import com.example.playback.VerdantServiceBridge
 import com.example.ui.theme.AppIconSwitcher
@@ -42,14 +43,20 @@ class VerdantViewModel(private val container: AppContainer) : ViewModel() {
     private val playback = container.playbackController
     private val effects = container.audioEffectsManager
 
+    val initialLaunchAnimationEnabled: Boolean = repo.isLaunchAnimationEnabledSync()
+
     val settings: StateFlow<AppSettings> = repo.settingsFlow
-        .stateIn(viewModelScope, SharingStarted.Eagerly, AppSettings())
+        .stateIn(viewModelScope, SharingStarted.Eagerly, AppSettings(launchAnimationEnabled = initialLaunchAnimationEnabled))
 
     val library: StateFlow<LibrarySnapshot> = repo.librarySnapshotFlow
         .stateIn(viewModelScope, SharingStarted.Eagerly, LibrarySnapshot())
 
     val playbackState: StateFlow<PlaybackUiState> = playback.state
+    val playbackProgress: StateFlow<PlaybackProgress> = playback.progress
     val audioEffectsState: StateFlow<AudioEffectsState> = effects.state
+
+    private val _audioOutputLabel = MutableStateFlow("Динамик устройства")
+    val audioOutputLabel: StateFlow<String> = _audioOutputLabel.asStateFlow()
 
     val customThemes: StateFlow<List<VerdantThemeConfig>> = settings
         .map { VerdantThemeConfig.listFromJsonString(it.customThemesJson) }
@@ -85,6 +92,7 @@ class VerdantViewModel(private val container: AppContainer) : ViewModel() {
     init {
         playback.connect()
         refreshCacheSize()
+        refreshAudioOutputLabel()
 
         viewModelScope.launch {
             library.collect { snapshot ->
@@ -156,7 +164,16 @@ class VerdantViewModel(private val container: AppContainer) : ViewModel() {
     }
 
     fun refreshFolderAccess() {
-        _folderAccessStatus.value = repo.checkFolderAccess(settings.value.musicFolderUri)
+        viewModelScope.launch(Dispatchers.IO) {
+            val status = repo.checkFolderAccess(settings.value.musicFolderUri)
+            _folderAccessStatus.value = status
+        }
+    }
+
+    fun refreshAudioOutputLabel() {
+        viewModelScope.launch(Dispatchers.IO) {
+            _audioOutputLabel.value = effects.getActiveOutputDeviceLabel()
+        }
     }
 
     fun onFolderSelected(treeUri: Uri) {
@@ -361,6 +378,10 @@ class VerdantViewModel(private val container: AppContainer) : ViewModel() {
     // Settings
     fun setAnimationsEnabled(enabled: Boolean) {
         viewModelScope.launch { repo.setAnimationsEnabled(enabled) }
+    }
+
+    fun setLaunchAnimationEnabled(enabled: Boolean) {
+        viewModelScope.launch { repo.setLaunchAnimationEnabled(enabled) }
     }
 
     fun setArtworkGlowEnabled(enabled: Boolean) {

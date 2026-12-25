@@ -1,6 +1,5 @@
 package com.example.ui.components
 
-import androidx.compose.animation.animateContentSize
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -26,29 +25,34 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.TransformOrigin
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.data.model.Track
+import com.example.playback.PlaybackProgress
 import com.example.ui.theme.VerdantThemeTokens
+import kotlinx.coroutines.flow.StateFlow
 
 @Composable
 fun MiniPlayerBar(
     track: Track,
     isPlaying: Boolean,
-    positionMs: Long,
-    durationMs: Long,
+    progressFlow: StateFlow<PlaybackProgress>,
     onExpand: () -> Unit,
     onTogglePlayPause: () -> Unit,
     onNext: () -> Unit,
     modifier: Modifier = Modifier
 ) {
     val palette = VerdantThemeTokens.palette
-    val progress = if (durationMs > 0L) (positionMs.toFloat() / durationMs.toFloat()).coerceIn(0f, 1f) else 0f
 
     Surface(
         modifier = modifier
@@ -61,30 +65,13 @@ fun MiniPlayerBar(
                 shape = RoundedCornerShape(18.dp)
             )
             .clickable(onClick = onExpand)
-            .animateContentSize()
             .testTag("mini_player_bar"),
         color = palette.elevatedSurface.copy(alpha = 0.96f),
-        tonalElevation = 8.dp
+        tonalElevation = 4.dp
     ) {
         Column(modifier = Modifier.fillMaxWidth()) {
-            // Ultra-slim accent progress indicator along the top edge
-            Box(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(2.5.dp)
-                    .background(palette.textPrimary.copy(alpha = 0.08f))
-            ) {
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth(progress)
-                        .height(2.5.dp)
-                        .background(
-                            Brush.horizontalGradient(
-                                colors = listOf(palette.secondaryAccent, palette.accent)
-                            )
-                        )
-                )
-            }
+            // Isolated GPU-scaled progress bar — zero parent recomposition!
+            MiniProgressBar(progressFlow = progressFlow)
 
             Row(
                 modifier = Modifier
@@ -155,5 +142,35 @@ fun MiniPlayerBar(
                 }
             }
         }
+    }
+}
+
+@Composable
+private fun MiniProgressBar(progressFlow: StateFlow<PlaybackProgress>) {
+    val palette = VerdantThemeTokens.palette
+    val prog by progressFlow.collectAsStateWithLifecycle()
+    val fraction = if (prog.durationMs > 0L) {
+        (prog.positionMs.toFloat() / prog.durationMs.toFloat()).coerceIn(0f, 1f)
+    } else 0f
+    val brush = remember(palette.secondaryAccent, palette.accent) {
+        Brush.horizontalGradient(listOf(palette.secondaryAccent, palette.accent))
+    }
+
+    Box(
+        modifier = Modifier
+            .fillMaxWidth()
+            .height(2.5.dp)
+            .background(palette.textPrimary.copy(alpha = 0.08f))
+    ) {
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(2.5.dp)
+                .graphicsLayer {
+                    transformOrigin = TransformOrigin(0f, 0.5f)
+                    scaleX = fraction
+                }
+                .background(brush)
+        )
     }
 }

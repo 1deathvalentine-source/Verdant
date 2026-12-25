@@ -3,18 +3,31 @@ package com.example
 import android.Manifest
 import android.content.Intent
 import android.content.pm.PackageManager
+import android.hardware.display.DisplayManager
 import android.os.Build
 import android.os.Bundle
+import android.os.Handler
+import android.os.Looper
+import android.os.PowerManager
+import android.provider.Settings
+import android.view.Display
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.slideOutVertically
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -65,9 +78,13 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.layout.layout
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.zIndex
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
@@ -116,14 +133,83 @@ private sealed interface DetailOverlay {
 }
 
 class MainActivity : ComponentActivity() {
+    private val displayManager by lazy { getSystemService(DisplayManager::class.java) }
+    private val mainHandler by lazy { Handler(Looper.getMainLooper()) }
+    private val displayListener = object : DisplayManager.DisplayListener {
+        override fun onDisplayAdded(displayId: Int) = applyAdaptiveHighRefreshRate()
+        override fun onDisplayRemoved(displayId: Int) = Unit
+        override fun onDisplayChanged(displayId: Int) {
+            if (displayId == Display.DEFAULT_DISPLAY) {
+                applyAdaptiveHighRefreshRate()
+            }
+        }
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
+        applyAdaptiveHighRefreshRate()
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.VANILLA_ICE_CREAM) {
+            runCatching { window.setFrameRateBoostOnTouchEnabled(true) }
+        }
         val container = (application as VerdantApp).container
 
         setContent {
             val viewModel: VerdantViewModel = viewModel(factory = VerdantViewModel.Factory(container))
             VerdantRootApp(viewModel = viewModel)
+        }
+    }
+
+    override fun onStart() {
+        super.onStart()
+        displayManager?.registerDisplayListener(displayListener, mainHandler)
+        applyAdaptiveHighRefreshRate()
+    }
+
+    override fun onResume() {
+        super.onResume()
+        applyAdaptiveHighRefreshRate()
+    }
+
+    override fun onStop() {
+        displayManager?.unregisterDisplayListener(displayListener)
+        super.onStop()
+    }
+
+    private fun applyAdaptiveHighRefreshRate() {
+        runCatching {
+            val attrs = window.attributes
+            val powerManager = getSystemService(PowerManager::class.java)
+            if (powerManager?.isPowerSaveMode == true) {
+                if (attrs.preferredDisplayModeId != 0) {
+                    attrs.preferredDisplayModeId = 0
+                    window.attributes = attrs
+                }
+                return
+            }
+            val currentDisplay = displayManager?.getDisplay(Display.DEFAULT_DISPLAY) ?: return
+            val currentMode = currentDisplay.mode
+            val sameResModes = currentDisplay.supportedModes.filter {
+                it.physicalWidth == currentMode.physicalWidth &&
+                    it.physicalHeight == currentMode.physicalHeight
+            }
+            val peakSetting = runCatching {
+                Settings.System.getFloat(contentResolver, "peak_refresh_rate", 0f)
+            }.getOrDefault(0f)
+
+            val bestMode = if (peakSetting > 0f) {
+                sameResModes
+                    .filter { it.refreshRate <= peakSetting + 1f }
+                    .maxByOrNull { it.refreshRate }
+                    ?: sameResModes.maxByOrNull { it.refreshRate }
+            } else {
+                sameResModes.maxByOrNull { it.refreshRate }
+            } ?: return
+
+            if (attrs.preferredDisplayModeId != bestMode.modeId) {
+                attrs.preferredDisplayModeId = bestMode.modeId
+                window.attributes = attrs
+            }
         }
     }
 }
@@ -143,6 +229,7 @@ private fun VerdantRootApp(viewModel: VerdantViewModel) {
     val searchQuery by viewModel.searchQuery.collectAsStateWithLifecycle()
     val ambientArtworkColor by viewModel.artworkAmbientColor.collectAsStateWithLifecycle()
     val cacheSizeBytes by viewModel.cacheSizeBytes.collectAsStateWithLifecycle()
+    val audioOutputLabel by viewModel.audioOutputLabel.collectAsStateWithLifecycle()
 
     val snackbarHostState = remember { SnackbarHostState() }
 
@@ -152,14 +239,15 @@ private fun VerdantRootApp(viewModel: VerdantViewModel) {
         }
     }
 
-    // Brief launch / resume transition state
+    // Launch / resume icon dissolve transition state
     var entranceTrigger by remember { mutableIntStateOf(1) }
-    var showEntranceOverlay by remember { mutableStateOf(true) }
+    var showEntranceOverlay by remember { mutableStateOf(viewModel.initialLaunchAnimationEnabled) }
     var isResumeTransition by remember { mutableStateOf(false) }
-    var entranceRevealProgress by remember { mutableFloatStateOf(0f) }
+    var entranceRevealProgress by remember { mutableFloatStateOf(if (viewModel.initialLaunchAnimationEnabled) 0f else 1f) }
     var wentToBackground by remember { mutableStateOf(false) }
 
     val currentAnimationsEnabled by rememberUpdatedState(settings.animationsEnabled)
+    val currentLaunchAnimationEnabled by rememberUpdatedState(settings.launchAnimationEnabled)
 
     val lifecycleOwner = LocalLifecycleOwner.current
     androidx.compose.runtime.DisposableEffect(lifecycleOwner) {
@@ -171,7 +259,7 @@ private fun VerdantRootApp(viewModel: VerdantViewModel) {
                 Lifecycle.Event.ON_START -> {
                     if (wentToBackground) {
                         wentToBackground = false
-                        if (currentAnimationsEnabled) {
+                        if (currentAnimationsEnabled && currentLaunchAnimationEnabled) {
                             isResumeTransition = true
                             entranceRevealProgress = 0f
                             showEntranceOverlay = true
@@ -182,6 +270,7 @@ private fun VerdantRootApp(viewModel: VerdantViewModel) {
                 Lifecycle.Event.ON_RESUME -> {
                     viewModel.refreshFolderAccess()
                     viewModel.refreshVolume()
+                    viewModel.refreshAudioOutputLabel()
                 }
                 else -> Unit
             }
@@ -218,8 +307,22 @@ private fun VerdantRootApp(viewModel: VerdantViewModel) {
 
     // App-level navigation & modal states
     var selectedNavTab by remember { mutableStateOf(TopNavTab.HOME) }
+    var visitedTabs by remember { mutableStateOf(setOf(TopNavTab.HOME)) }
+    var tabTransitionDir by remember { mutableIntStateOf(1) }
     var selectedLibraryTab by remember { mutableIntStateOf(0) }
+    var searchFocusRequest by remember { mutableIntStateOf(0) }
     var detailOverlay by remember { mutableStateOf<DetailOverlay?>(null) }
+
+    val navigateToTab: (TopNavTab) -> Unit = { target ->
+        if (target != selectedNavTab) {
+            tabTransitionDir = if (target.ordinal >= selectedNavTab.ordinal) 1 else -1
+            if (target !in visitedTabs) {
+                visitedTabs = visitedTabs + target
+            }
+            selectedNavTab = target
+        }
+        detailOverlay = null
+    }
     var showNowPlaying by remember { mutableStateOf(false) }
     var showQueueSheet by remember { mutableStateOf(false) }
     var showThemeStudio by remember { mutableStateOf(false) }
@@ -242,16 +345,18 @@ private fun VerdantRootApp(viewModel: VerdantViewModel) {
             folderPickerLauncher.launch(null)
         }
 
-        // Skip entrance animation instantly if user disabled animations
-        LaunchedEffect(settings.animationsEnabled) {
-            if (!settings.animationsEnabled && showEntranceOverlay) {
+        val launchAnimActive = settings.animationsEnabled && settings.launchAnimationEnabled
+
+        // Skip entrance animation instantly if user disabled it
+        LaunchedEffect(launchAnimActive) {
+            if (!launchAnimActive && showEntranceOverlay) {
                 entranceRevealProgress = 1f
                 showEntranceOverlay = false
             }
         }
 
-        val contentRevealAlpha = if (showEntranceOverlay && settings.animationsEnabled) {
-            (0.25f + (0.75f * entranceRevealProgress)).coerceIn(0f, 1f)
+        val contentRevealAlpha = if (showEntranceOverlay && launchAnimActive) {
+            (0.20f + (0.80f * entranceRevealProgress)).coerceIn(0f, 1f)
         } else 1f
 
         Box(modifier = Modifier.fillMaxSize().background(palette.background)) {
@@ -301,10 +406,7 @@ private fun VerdantRootApp(viewModel: VerdantViewModel) {
                                 val selected = tab == selectedNavTab && detailOverlay == null
                                 NavigationRailItem(
                                     selected = selected,
-                                    onClick = {
-                                        selectedNavTab = tab
-                                        detailOverlay = null
-                                    },
+                                    onClick = { navigateToTab(tab) },
                                     icon = {
                                         Icon(
                                             imageVector = if (selected) tab.selectedIcon else tab.unselectedIcon,
@@ -341,15 +443,14 @@ private fun VerdantRootApp(viewModel: VerdantViewModel) {
                             Column(modifier = Modifier.fillMaxWidth()) {
                                 AnimatedVisibility(
                                     visible = playbackState.currentTrack != null && !showNowPlaying,
-                                    enter = slideInVertically { it } + fadeIn(),
-                                    exit = slideOutVertically { it } + fadeOut()
+                                    enter = slideInVertically(tween(220, easing = FastOutSlowInEasing)) { it } + fadeIn(tween(180)),
+                                    exit = slideOutVertically(tween(180, easing = FastOutSlowInEasing)) { it } + fadeOut(tween(140))
                                 ) {
                                     playbackState.currentTrack?.let { current ->
                                         MiniPlayerBar(
                                             track = current,
                                             isPlaying = playbackState.isPlaying,
-                                            positionMs = playbackState.positionMs,
-                                            durationMs = playbackState.durationMs,
+                                            progressFlow = viewModel.playbackProgress,
                                             onExpand = {
                                                 viewModel.refreshVolume()
                                                 showNowPlaying = true
@@ -369,10 +470,7 @@ private fun VerdantRootApp(viewModel: VerdantViewModel) {
                                             val selected = tab == selectedNavTab && detailOverlay == null
                                             NavigationBarItem(
                                                 selected = selected,
-                                                onClick = {
-                                                    selectedNavTab = tab
-                                                    detailOverlay = null
-                                                },
+                                                onClick = { navigateToTab(tab) },
                                                 icon = {
                                                     Icon(
                                                         imageVector = if (selected) tab.selectedIcon else tab.unselectedIcon,
@@ -400,166 +498,228 @@ private fun VerdantRootApp(viewModel: VerdantViewModel) {
                             .statusBarsPadding()
                         val bottomOnlyPadding = PaddingValues(bottom = innerPadding.calculateBottomPadding())
 
-                        val currentDetail = detailOverlay
-                        if (currentDetail != null) {
-                            when (currentDetail) {
-                                is DetailOverlay.AlbumDetail -> {
-                                    val freshAlbum = library.albums.find { it.id == currentDetail.album.id } ?: currentDetail.album
-                                    CollectionDetailScreen(
-                                        title = freshAlbum.name,
-                                        subtitle = freshAlbum.artist,
-                                        artworkPath = freshAlbum.artworkPath,
-                                        tracks = freshAlbum.tracks,
-                                        currentTrackKey = playbackState.currentTrack?.trackKey,
-                                        onBack = { detailOverlay = null },
-                                        onPlayTracks = { list, idx, ctx, shuf ->
-                                            viewModel.playTracks(list, idx, ctx, shuf)
-                                        },
-                                        onToggleFavorite = viewModel::toggleFavorite,
-                                        onPlayNext = viewModel::playNext,
-                                        onAddToQueue = viewModel::addToQueue,
-                                        onAddToPlaylist = { trackForPlaylist = it },
-                                        onShowTrackInfo = { infoTrack = it },
-                                        bottomPadding = bottomOnlyPadding,
-                                        modifier = contentModifier
-                                    )
-                                }
+                        // Keep visited tabs mounted so bottom/top tab switches are instant with zero freeze
+                        Box(modifier = Modifier.fillMaxSize()) {
+                            TopNavTab.entries.forEach { tab ->
+                                if (tab in visitedTabs) {
+                                    val isTabVisible = (tab == selectedNavTab) && (detailOverlay == null)
+                                    KeepAliveTabSlot(
+                                        isSelected = isTabVisible,
+                                        direction = tabTransitionDir,
+                                        animationsEnabled = settings.animationsEnabled
+                                    ) {
+                                        when (tab) {
+                                            TopNavTab.HOME -> HomeScreen(
+                                                library = library,
+                                                currentTrackKey = playbackState.currentTrack?.trackKey,
+                                                folderName = settings.musicFolderName,
+                                                scanState = scanState,
+                                                onPlayTracks = { tracks, idx, ctx, shuffled ->
+                                                    viewModel.playTracks(tracks, idx, ctx, shuffled)
+                                                },
+                                                onOpenAlbum = { detailOverlay = DetailOverlay.AlbumDetail(it) },
+                                                onOpenPlaylist = { detailOverlay = DetailOverlay.PlaylistDetail(it) },
+                                                onOpenLibraryTab = { libTab ->
+                                                    selectedLibraryTab = libTab
+                                                    navigateToTab(TopNavTab.LIBRARY)
+                                                },
+                                                onOpenSearch = {
+                                                    selectedLibraryTab = 0
+                                                    navigateToTab(TopNavTab.LIBRARY)
+                                                    searchFocusRequest += 1
+                                                },
+                                                onOpenSettings = { navigateToTab(TopNavTab.SETTINGS) },
+                                                onRescan = { viewModel.rescanCurrentFolder() },
+                                                onChangeFolder = openFolderPicker,
+                                                bottomPadding = bottomOnlyPadding,
+                                                animationsEnabled = settings.animationsEnabled,
+                                                modifier = contentModifier
+                                            )
 
-                                is DetailOverlay.ArtistDetail -> {
-                                    val freshArtist = library.artists.find { it.id == currentDetail.artist.id } ?: currentDetail.artist
-                                    CollectionDetailScreen(
-                                        title = freshArtist.name,
-                                        subtitle = "Альбомов: ${freshArtist.albumCount}",
-                                        artworkPath = freshArtist.artworkPath,
-                                        tracks = freshArtist.tracks,
-                                        currentTrackKey = playbackState.currentTrack?.trackKey,
-                                        onBack = { detailOverlay = null },
-                                        onPlayTracks = { list, idx, ctx, shuf ->
-                                            viewModel.playTracks(list, idx, ctx, shuf)
-                                        },
-                                        onToggleFavorite = viewModel::toggleFavorite,
-                                        onPlayNext = viewModel::playNext,
-                                        onAddToQueue = viewModel::addToQueue,
-                                        onAddToPlaylist = { trackForPlaylist = it },
-                                        onShowTrackInfo = { infoTrack = it },
-                                        bottomPadding = bottomOnlyPadding,
-                                        modifier = contentModifier
-                                    )
-                                }
+                                            TopNavTab.LIBRARY -> LibraryScreen(
+                                                library = library,
+                                                selectedTab = selectedLibraryTab,
+                                                onSelectTab = { selectedLibraryTab = it },
+                                                searchQuery = searchQuery,
+                                                onSearchQueryChange = viewModel::updateSearchQuery,
+                                                sortOrder = settings.sortOrder,
+                                                onSortOrderChange = viewModel::setSortOrder,
+                                                currentTrackKey = playbackState.currentTrack?.trackKey,
+                                                onPlayTracks = { tracks, idx, ctx ->
+                                                    viewModel.playTracks(tracks, idx, ctx, false)
+                                                },
+                                                onToggleFavorite = viewModel::toggleFavorite,
+                                                onPlayNext = viewModel::playNext,
+                                                onAddToQueue = viewModel::addToQueue,
+                                                onAddToPlaylist = { trackForPlaylist = it },
+                                                onShowTrackInfo = { infoTrack = it },
+                                                onOpenAlbum = { detailOverlay = DetailOverlay.AlbumDetail(it) },
+                                                onOpenArtist = { detailOverlay = DetailOverlay.ArtistDetail(it) },
+                                                onOpenPlaylist = { detailOverlay = DetailOverlay.PlaylistDetail(it) },
+                                                onCreatePlaylistClick = { showCreatePlaylistDialog = true },
+                                                onRenamePlaylistClick = { renamingPlaylist = it },
+                                                onDeletePlaylistClick = { deletingPlaylist = it },
+                                                bottomPadding = bottomOnlyPadding,
+                                                animationsEnabled = settings.animationsEnabled,
+                                                searchFocusRequest = searchFocusRequest,
+                                                onSearchFocusConsumed = { searchFocusRequest = 0 },
+                                                modifier = contentModifier
+                                            )
 
-                                is DetailOverlay.PlaylistDetail -> {
-                                    val pl = library.playlists.find { it.id == currentDetail.playlist.id } ?: currentDetail.playlist
-                                    val plTracks by remember(pl.id) {
-                                        viewModel.observePlaylistTracks(pl.id)
-                                    }.collectAsStateWithLifecycle(initialValue = emptyList())
-                                    CollectionDetailScreen(
-                                        title = pl.name,
-                                        subtitle = "Плейлист",
-                                        artworkPath = pl.artworkPath,
-                                        tracks = plTracks,
-                                        currentTrackKey = playbackState.currentTrack?.trackKey,
-                                        showPlaylistActions = true,
-                                        onBack = { detailOverlay = null },
-                                        onPlayTracks = { list, idx, ctx, shuf ->
-                                            viewModel.playTracks(list, idx, ctx, shuf)
-                                        },
-                                        onToggleFavorite = viewModel::toggleFavorite,
-                                        onPlayNext = viewModel::playNext,
-                                        onAddToQueue = viewModel::addToQueue,
-                                        onAddToPlaylist = { trackForPlaylist = it },
-                                        onShowTrackInfo = { infoTrack = it },
-                                        onRenamePlaylist = { renamingPlaylist = pl },
-                                        onDeletePlaylist = { deletingPlaylist = pl },
-                                        onRemoveFromPlaylist = { track ->
-                                            viewModel.removeTrackFromPlaylist(pl.id, track.trackKey)
-                                        },
-                                        bottomPadding = bottomOnlyPadding,
-                                        modifier = contentModifier
-                                    )
+                                            TopNavTab.SETTINGS -> SettingsScreen(
+                                                settings = settings,
+                                                customThemes = customThemes,
+                                                folderAccessStatus = folderStatus,
+                                                scanState = scanState,
+                                                trackCount = library.allTracks.size,
+                                                cacheSizeBytes = cacheSizeBytes,
+                                                audioOutputLabel = audioOutputLabel,
+                                                sleepTimerRemainingSec = playbackState.sleepTimerRemainingSec,
+                                                onChangeFolder = openFolderPicker,
+                                                onRescanMusic = { viewModel.rescanCurrentFolder() },
+                                                onSelectTheme = viewModel::selectTheme,
+                                                onOpenThemeStudio = { showThemeStudio = true },
+                                                onToggleAnimations = viewModel::setAnimationsEnabled,
+                                                onToggleLaunchAnimation = viewModel::setLaunchAnimationEnabled,
+                                                onToggleArtworkGlow = viewModel::setArtworkGlowEnabled,
+                                                onToggleGapless = viewModel::setGaplessPlayback,
+                                                onCrossfadeChange = viewModel::setCrossfadeSeconds,
+                                                onToggleShuffleDefault = viewModel::toggleShuffle,
+                                                onCycleRepeatDefault = viewModel::cycleRepeatMode,
+                                                onToggleAudioFocus = viewModel::setAudioFocusEnabled,
+                                                onOpenSleepTimer = { showSleepTimer = true },
+                                                onOpenEqualizer = { showEqualizerSheet = true },
+                                                onToggleNormalization = viewModel::setLoudnessNormalization,
+                                                onClearCache = viewModel::clearArtworkCache,
+                                                onResetSettings = viewModel::resetSettings,
+                                                bottomPadding = bottomOnlyPadding,
+                                                modifier = contentModifier
+                                            )
+                                        }
+                                    }
                                 }
                             }
-                        } else {
-                            when (selectedNavTab) {
-                                TopNavTab.HOME -> HomeScreen(
-                                    library = library,
-                                    currentTrackKey = playbackState.currentTrack?.trackKey,
-                                    folderName = settings.musicFolderName,
-                                    scanState = scanState,
-                                    onPlayTracks = { tracks, idx, ctx, shuffled ->
-                                        viewModel.playTracks(tracks, idx, ctx, shuffled)
-                                    },
-                                    onOpenAlbum = { detailOverlay = DetailOverlay.AlbumDetail(it) },
-                                    onOpenPlaylist = { detailOverlay = DetailOverlay.PlaylistDetail(it) },
-                                    onOpenLibraryTab = { tab ->
-                                        selectedLibraryTab = tab
-                                        selectedNavTab = TopNavTab.LIBRARY
-                                    },
-                                    onOpenSearch = {
-                                        selectedLibraryTab = 0
-                                        selectedNavTab = TopNavTab.LIBRARY
-                                    },
-                                    onOpenSettings = { selectedNavTab = TopNavTab.SETTINGS },
-                                    onRescan = { viewModel.rescanCurrentFolder() },
-                                    onChangeFolder = openFolderPicker,
-                                    bottomPadding = bottomOnlyPadding,
-                                    modifier = contentModifier
-                                )
 
-                                TopNavTab.LIBRARY -> LibraryScreen(
-                                    library = library,
-                                    selectedTab = selectedLibraryTab,
-                                    onSelectTab = { selectedLibraryTab = it },
-                                    searchQuery = searchQuery,
-                                    onSearchQueryChange = viewModel::updateSearchQuery,
-                                    sortOrder = settings.sortOrder,
-                                    onSortOrderChange = viewModel::setSortOrder,
-                                    currentTrackKey = playbackState.currentTrack?.trackKey,
-                                    onPlayTracks = { tracks, idx, ctx ->
-                                        viewModel.playTracks(tracks, idx, ctx, false)
-                                    },
-                                    onToggleFavorite = viewModel::toggleFavorite,
-                                    onPlayNext = viewModel::playNext,
-                                    onAddToQueue = viewModel::addToQueue,
-                                    onAddToPlaylist = { trackForPlaylist = it },
-                                    onShowTrackInfo = { infoTrack = it },
-                                    onOpenAlbum = { detailOverlay = DetailOverlay.AlbumDetail(it) },
-                                    onOpenArtist = { detailOverlay = DetailOverlay.ArtistDetail(it) },
-                                    onOpenPlaylist = { detailOverlay = DetailOverlay.PlaylistDetail(it) },
-                                    onCreatePlaylistClick = { showCreatePlaylistDialog = true },
-                                    onRenamePlaylistClick = { renamingPlaylist = it },
-                                    onDeletePlaylistClick = { deletingPlaylist = it },
-                                    bottomPadding = bottomOnlyPadding,
-                                    modifier = contentModifier
-                                )
+                            // Layered DetailOverlay sliding smoothly above the kept-alive tab
+                            AnimatedContent(
+                                targetState = detailOverlay,
+                                transitionSpec = {
+                                    if (!settings.animationsEnabled) {
+                                        fadeIn(tween(0)).togetherWith(fadeOut(tween(0)))
+                                    } else {
+                                        val easing = FastOutSlowInEasing
+                                        when {
+                                            initialState == null && targetState != null -> {
+                                                (fadeIn(tween(190, easing = easing)) +
+                                                    slideInHorizontally(tween(220, easing = easing)) { it / 5 })
+                                                    .togetherWith(fadeOut(tween(120, easing = easing)))
+                                            }
+                                            initialState != null && targetState == null -> {
+                                                fadeIn(tween(120, easing = easing))
+                                                    .togetherWith(
+                                                        fadeOut(tween(170, easing = easing)) +
+                                                            slideOutHorizontally(tween(200, easing = easing)) { it / 5 }
+                                                    )
+                                            }
+                                            else -> {
+                                                fadeIn(tween(180, easing = easing))
+                                                    .togetherWith(fadeOut(tween(140, easing = easing)))
+                                            }
+                                        }
+                                    }
+                                },
+                                contentKey = { overlay ->
+                                    when (overlay) {
+                                        null -> "none"
+                                        is DetailOverlay.AlbumDetail -> "album_${overlay.album.id}"
+                                        is DetailOverlay.ArtistDetail -> "artist_${overlay.artist.id}"
+                                        is DetailOverlay.PlaylistDetail -> "playlist_${overlay.playlist.id}"
+                                    }
+                                },
+                                label = "detailOverlayTransition",
+                                modifier = Modifier
+                                    .fillMaxSize()
+                                    .zIndex(2f)
+                            ) { currentDetail ->
+                                if (currentDetail != null) {
+                                    val detailModifier = contentModifier.background(palette.background)
+                                    when (currentDetail) {
+                                        is DetailOverlay.AlbumDetail -> {
+                                            val freshAlbum = library.albums.find { it.id == currentDetail.album.id } ?: currentDetail.album
+                                            CollectionDetailScreen(
+                                                title = freshAlbum.name,
+                                                subtitle = freshAlbum.artist,
+                                                artworkPath = freshAlbum.artworkPath,
+                                                tracks = freshAlbum.tracks,
+                                                currentTrackKey = playbackState.currentTrack?.trackKey,
+                                                onBack = { detailOverlay = null },
+                                                onPlayTracks = { list, idx, ctx, shuf ->
+                                                    viewModel.playTracks(list, idx, ctx, shuf)
+                                                },
+                                                onToggleFavorite = viewModel::toggleFavorite,
+                                                onPlayNext = viewModel::playNext,
+                                                onAddToQueue = viewModel::addToQueue,
+                                                onAddToPlaylist = { trackForPlaylist = it },
+                                                onShowTrackInfo = { infoTrack = it },
+                                                bottomPadding = bottomOnlyPadding,
+                                                modifier = detailModifier
+                                            )
+                                        }
 
-                                TopNavTab.SETTINGS -> SettingsScreen(
-                                    settings = settings,
-                                    customThemes = customThemes,
-                                    folderAccessStatus = folderStatus,
-                                    scanState = scanState,
-                                    trackCount = library.allTracks.size,
-                                    cacheSizeBytes = cacheSizeBytes,
-                                    audioOutputLabel = viewModel.getActiveOutputDeviceLabel(),
-                                    sleepTimerRemainingSec = playbackState.sleepTimerRemainingSec,
-                                    onChangeFolder = openFolderPicker,
-                                    onRescanMusic = { viewModel.rescanCurrentFolder() },
-                                    onSelectTheme = viewModel::selectTheme,
-                                    onOpenThemeStudio = { showThemeStudio = true },
-                                    onToggleAnimations = viewModel::setAnimationsEnabled,
-                                    onToggleArtworkGlow = viewModel::setArtworkGlowEnabled,
-                                    onToggleGapless = viewModel::setGaplessPlayback,
-                                    onCrossfadeChange = viewModel::setCrossfadeSeconds,
-                                    onToggleShuffleDefault = viewModel::toggleShuffle,
-                                    onCycleRepeatDefault = viewModel::cycleRepeatMode,
-                                    onToggleAudioFocus = viewModel::setAudioFocusEnabled,
-                                    onOpenSleepTimer = { showSleepTimer = true },
-                                    onOpenEqualizer = { showEqualizerSheet = true },
-                                    onToggleNormalization = viewModel::setLoudnessNormalization,
-                                    onClearCache = viewModel::clearArtworkCache,
-                                    onResetSettings = viewModel::resetSettings,
-                                    bottomPadding = bottomOnlyPadding,
-                                    modifier = contentModifier
-                                )
+                                        is DetailOverlay.ArtistDetail -> {
+                                            val freshArtist = library.artists.find { it.id == currentDetail.artist.id } ?: currentDetail.artist
+                                            CollectionDetailScreen(
+                                                title = freshArtist.name,
+                                                subtitle = "Альбомов: ${freshArtist.albumCount}",
+                                                artworkPath = freshArtist.artworkPath,
+                                                tracks = freshArtist.tracks,
+                                                currentTrackKey = playbackState.currentTrack?.trackKey,
+                                                onBack = { detailOverlay = null },
+                                                onPlayTracks = { list, idx, ctx, shuf ->
+                                                    viewModel.playTracks(list, idx, ctx, shuf)
+                                                },
+                                                onToggleFavorite = viewModel::toggleFavorite,
+                                                onPlayNext = viewModel::playNext,
+                                                onAddToQueue = viewModel::addToQueue,
+                                                onAddToPlaylist = { trackForPlaylist = it },
+                                                onShowTrackInfo = { infoTrack = it },
+                                                bottomPadding = bottomOnlyPadding,
+                                                modifier = detailModifier
+                                            )
+                                        }
+
+                                        is DetailOverlay.PlaylistDetail -> {
+                                            val pl = library.playlists.find { it.id == currentDetail.playlist.id } ?: currentDetail.playlist
+                                            val plTracks by remember(pl.id) {
+                                                viewModel.observePlaylistTracks(pl.id)
+                                            }.collectAsStateWithLifecycle(initialValue = emptyList())
+                                            CollectionDetailScreen(
+                                                title = pl.name,
+                                                subtitle = "Плейлист",
+                                                artworkPath = pl.artworkPath,
+                                                tracks = plTracks,
+                                                currentTrackKey = playbackState.currentTrack?.trackKey,
+                                                showPlaylistActions = true,
+                                                onBack = { detailOverlay = null },
+                                                onPlayTracks = { list, idx, ctx, shuf ->
+                                                    viewModel.playTracks(list, idx, ctx, shuf)
+                                                },
+                                                onToggleFavorite = viewModel::toggleFavorite,
+                                                onPlayNext = viewModel::playNext,
+                                                onAddToQueue = viewModel::addToQueue,
+                                                onAddToPlaylist = { trackForPlaylist = it },
+                                                onShowTrackInfo = { infoTrack = it },
+                                                onRenamePlaylist = { renamingPlaylist = pl },
+                                                onDeletePlaylist = { deletingPlaylist = pl },
+                                                onRemoveFromPlaylist = { track ->
+                                                    viewModel.removeTrackFromPlaylist(pl.id, track.trackKey)
+                                                },
+                                                bottomPadding = bottomOnlyPadding,
+                                                modifier = detailModifier
+                                            )
+                                        }
+                                    }
+                                }
                             }
                         }
                     }
@@ -568,8 +728,8 @@ private fun VerdantRootApp(viewModel: VerdantViewModel) {
                 // Full-screen animated Custom Theme Studio overlay
                 AnimatedVisibility(
                     visible = showThemeStudio,
-                    enter = slideInVertically { it } + fadeIn(),
-                    exit = slideOutVertically { it } + fadeOut()
+                    enter = slideInVertically(tween(240, easing = FastOutSlowInEasing)) { it } + fadeIn(tween(180)),
+                    exit = slideOutVertically(tween(200, easing = FastOutSlowInEasing)) { it } + fadeOut(tween(150))
                 ) {
                     CustomThemeStudioScreen(
                         currentTheme = activeTheme,
@@ -587,11 +747,12 @@ private fun VerdantRootApp(viewModel: VerdantViewModel) {
                 // Full-screen animated Now Playing overlay expanding smoothly from MiniPlayer
                 AnimatedVisibility(
                     visible = showNowPlaying,
-                    enter = slideInVertically(initialOffsetY = { it / 2 }) + fadeIn(),
-                    exit = slideOutVertically(targetOffsetY = { it }) + fadeOut()
+                    enter = slideInVertically(tween(240, easing = FastOutSlowInEasing), initialOffsetY = { it / 2 }) + fadeIn(tween(180)),
+                    exit = slideOutVertically(tween(200, easing = FastOutSlowInEasing), targetOffsetY = { it }) + fadeOut(tween(150))
                 ) {
                     NowPlayingScreen(
                         playbackState = playbackState,
+                        progressFlow = viewModel.playbackProgress,
                         ambientArtworkColor = ambientArtworkColor,
                         artworkGlowEnabled = settings.artworkGlowEnabled,
                         animationsEnabled = settings.animationsEnabled,
@@ -738,7 +899,7 @@ private fun VerdantRootApp(viewModel: VerdantViewModel) {
         }
             } // end animated content container
 
-            if (showEntranceOverlay && settings.animationsEnabled) {
+            if (showEntranceOverlay && launchAnimActive) {
                 VerdantEntranceOverlay(
                     triggerKey = entranceTrigger,
                     isResumeTransition = isResumeTransition,
@@ -747,5 +908,44 @@ private fun VerdantRootApp(viewModel: VerdantViewModel) {
                 )
             }
         } // end root Box
+    }
+}
+
+@Composable
+private fun KeepAliveTabSlot(
+    isSelected: Boolean,
+    direction: Int,
+    animationsEnabled: Boolean,
+    content: @Composable () -> Unit
+) {
+    val duration = if (animationsEnabled) 180 else 0
+    val progress by animateFloatAsState(
+        targetValue = if (isSelected) 1f else 0f,
+        animationSpec = tween(durationMillis = duration, easing = FastOutSlowInEasing),
+        label = "keepAliveTabProgress"
+    )
+    val slideOffsetPx = with(LocalDensity.current) { 28.dp.toPx() }
+
+    Box(
+        modifier = Modifier
+            .fillMaxSize()
+            .zIndex(if (isSelected) 1f else 0f)
+            .layout { measurable, constraints ->
+                if (!isSelected && progress <= 0.001f) {
+                    layout(0, 0) {}
+                } else {
+                    val placeable = measurable.measure(constraints)
+                    layout(placeable.width, placeable.height) {
+                        placeable.place(0, 0)
+                    }
+                }
+            }
+            .graphicsLayer {
+                alpha = progress
+                translationX = (if (isSelected) direction else -direction) * slideOffsetPx * (1f - progress)
+            }
+            .then(if (!isSelected) Modifier.clearAndSetSemantics {} else Modifier)
+    ) {
+        content()
     }
 }

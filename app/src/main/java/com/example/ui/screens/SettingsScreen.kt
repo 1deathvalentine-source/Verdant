@@ -98,6 +98,7 @@ fun SettingsScreen(
     onSelectTheme: (String) -> Unit,
     onOpenThemeStudio: () -> Unit,
     onToggleAnimations: (Boolean) -> Unit,
+    onToggleLaunchAnimation: (Boolean) -> Unit,
     onToggleArtworkGlow: (Boolean) -> Unit,
     onToggleGapless: (Boolean) -> Unit,
     onCrossfadeChange: (Int) -> Unit,
@@ -304,6 +305,14 @@ fun SettingsScreen(
                     subtitle = "Плавное вращение винила и переходы",
                     checked = settings.animationsEnabled,
                     onCheckedChange = onToggleAnimations
+                )
+                HorizontalDivider(color = palette.divider, modifier = Modifier.padding(horizontal = 16.dp))
+                SettingsSwitchItem(
+                    icon = Icons.Rounded.AutoAwesome,
+                    title = "Анимация при запуске",
+                    subtitle = "Плавное появление и исчезновение иконки",
+                    checked = settings.launchAnimationEnabled,
+                    onCheckedChange = onToggleLaunchAnimation
                 )
                 HorizontalDivider(color = palette.divider, modifier = Modifier.padding(horizontal = 16.dp))
                 SettingsSwitchItem(

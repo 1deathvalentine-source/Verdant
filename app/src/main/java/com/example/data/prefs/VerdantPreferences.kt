@@ -26,6 +26,7 @@ class VerdantPreferences(private val context: Context) {
         val ACTIVE_THEME_ID = stringPreferencesKey("active_theme_id")
         val CUSTOM_THEMES_JSON = stringPreferencesKey("custom_themes_json")
         val ANIMATIONS_ENABLED = booleanPreferencesKey("animations_enabled")
+        val LAUNCH_ANIMATION_ENABLED = booleanPreferencesKey("launch_animation_enabled")
         val ARTWORK_GLOW_ENABLED = booleanPreferencesKey("artwork_glow_enabled")
         val GAPLESS_PLAYBACK = booleanPreferencesKey("gapless_playback")
         val CROSSFADE_SECONDS = intPreferencesKey("crossfade_seconds")
@@ -46,6 +47,7 @@ class VerdantPreferences(private val context: Context) {
             activeThemeId = prefs[Keys.ACTIVE_THEME_ID] ?: VerdantPresets.EmeraldBlack.id,
             customThemesJson = prefs[Keys.CUSTOM_THEMES_JSON] ?: "",
             animationsEnabled = prefs[Keys.ANIMATIONS_ENABLED] ?: true,
+            launchAnimationEnabled = prefs[Keys.LAUNCH_ANIMATION_ENABLED] ?: true,
             artworkGlowEnabled = prefs[Keys.ARTWORK_GLOW_ENABLED] ?: true,
             gaplessPlayback = prefs[Keys.GAPLESS_PLAYBACK] ?: true,
             crossfadeSeconds = prefs[Keys.CROSSFADE_SECONDS] ?: 0,
@@ -80,7 +82,28 @@ class VerdantPreferences(private val context: Context) {
     }
 
     suspend fun setAnimationsEnabled(enabled: Boolean) {
+        context.getSharedPreferences("device", Context.MODE_PRIVATE)
+            .edit()
+            .putBoolean("anim_enabled", enabled)
+            .apply()
         context.verdantDataStore.edit { it[Keys.ANIMATIONS_ENABLED] = enabled }
+    }
+
+    suspend fun setLaunchAnimationEnabled(enabled: Boolean) {
+        syncDeviceLaunchAnim(enabled)
+        context.verdantDataStore.edit { it[Keys.LAUNCH_ANIMATION_ENABLED] = enabled }
+    }
+
+    fun isLaunchAnimationEnabledSync(): Boolean {
+        val sp = context.getSharedPreferences("device", Context.MODE_PRIVATE)
+        return sp.getBoolean("launch_anim_enabled", true) && sp.getBoolean("anim_enabled", true)
+    }
+
+    private fun syncDeviceLaunchAnim(enabled: Boolean) {
+        context.getSharedPreferences("device", Context.MODE_PRIVATE)
+            .edit()
+            .putBoolean("launch_anim_enabled", enabled)
+            .apply()
     }
 
     suspend fun setArtworkGlowEnabled(enabled: Boolean) {
@@ -123,6 +146,11 @@ class VerdantPreferences(private val context: Context) {
     }
 
     suspend fun resetSettingsKeepingFolder() {
+        context.getSharedPreferences("device", Context.MODE_PRIVATE)
+            .edit()
+            .putBoolean("anim_enabled", true)
+            .putBoolean("launch_anim_enabled", true)
+            .apply()
         context.verdantDataStore.edit { prefs ->
             val uri = prefs[Keys.MUSIC_FOLDER_URI]
             val name = prefs[Keys.MUSIC_FOLDER_NAME]
