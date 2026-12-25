@@ -1,0 +1,736 @@
+package com.example.ui.screens
+
+import android.content.Intent
+import android.widget.Toast
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.OpenInNew
+import androidx.compose.material.icons.automirrored.rounded.Send
+import androidx.compose.material.icons.rounded.AutoAwesome
+import androidx.compose.material.icons.rounded.Bedtime
+import androidx.compose.material.icons.rounded.Check
+import androidx.compose.material.icons.rounded.CleaningServices
+import androidx.compose.material.icons.rounded.Equalizer
+import androidx.compose.material.icons.rounded.FolderOpen
+import androidx.compose.material.icons.rounded.GraphicEq
+import androidx.compose.material.icons.rounded.Headphones
+import androidx.compose.material.icons.rounded.Info
+import androidx.compose.material.icons.rounded.Language
+import androidx.compose.material.icons.rounded.Palette
+import androidx.compose.material.icons.rounded.Refresh
+import androidx.compose.material.icons.rounded.RestartAlt
+import androidx.compose.material.icons.rounded.SurroundSound
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.Slider
+import androidx.compose.material3.SliderDefaults
+import androidx.compose.material3.Switch
+import androidx.compose.material3.SwitchDefaults
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.core.net.toUri
+import com.example.data.model.AppSettings
+import com.example.data.model.FolderAccessStatus
+import com.example.data.model.RepeatMode
+import com.example.data.model.ScanState
+import com.example.data.model.formatFileSize
+import com.example.ui.components.VerdantBrandMark
+import com.example.ui.theme.VerdantPresets
+import com.example.ui.theme.VerdantThemeConfig
+import com.example.ui.theme.VerdantThemeTokens
+
+@Composable
+fun SettingsScreen(
+    settings: AppSettings,
+    customThemes: List<VerdantThemeConfig>,
+    folderAccessStatus: FolderAccessStatus,
+    scanState: ScanState,
+    trackCount: Int,
+    cacheSizeBytes: Long,
+    audioOutputLabel: String,
+    sleepTimerRemainingSec: Int?,
+    onChangeFolder: () -> Unit,
+    onRescanMusic: () -> Unit,
+    onSelectTheme: (String) -> Unit,
+    onOpenThemeStudio: () -> Unit,
+    onToggleAnimations: (Boolean) -> Unit,
+    onToggleArtworkGlow: (Boolean) -> Unit,
+    onToggleGapless: (Boolean) -> Unit,
+    onCrossfadeChange: (Int) -> Unit,
+    onToggleShuffleDefault: () -> Unit,
+    onCycleRepeatDefault: () -> Unit,
+    onToggleAudioFocus: (Boolean) -> Unit,
+    onOpenSleepTimer: () -> Unit,
+    onOpenEqualizer: () -> Unit,
+    onToggleNormalization: (Boolean) -> Unit,
+    onClearCache: () -> Unit,
+    onResetSettings: () -> Unit,
+    bottomPadding: PaddingValues,
+    modifier: Modifier = Modifier
+) {
+    val context = LocalContext.current
+    val palette = VerdantThemeTokens.palette
+    var showResetConfirm by remember { mutableStateOf(false) }
+    var showAboutDialog by remember { mutableStateOf(false) }
+
+    val allThemes = remember(customThemes) { VerdantPresets.all + customThemes }
+
+    LazyColumn(
+        modifier = modifier.fillMaxSize(),
+        contentPadding = PaddingValues(
+            top = 12.dp,
+            bottom = bottomPadding.calculateBottomPadding() + 28.dp
+        ),
+        verticalArrangement = Arrangement.spacedBy(18.dp)
+    ) {
+        item {
+            Text(
+                text = "Настройки",
+                style = MaterialTheme.typography.displayMedium,
+                color = palette.textPrimary,
+                modifier = Modifier.padding(horizontal = 20.dp)
+            )
+        }
+
+        // 1. Music Folder Section
+        item {
+            SettingsGroupCard(title = "Музыкальная библиотека") {
+                val statusColor = when (folderAccessStatus) {
+                    FolderAccessStatus.ACCESSIBLE -> palette.accent
+                    FolderAccessStatus.LOST -> MaterialTheme.colorScheme.error
+                    FolderAccessStatus.NONE -> palette.textSecondary
+                }
+                val statusText = when (folderAccessStatus) {
+                    FolderAccessStatus.ACCESSIBLE -> "Доступ активен"
+                    FolderAccessStatus.LOST -> "Доступ утерян"
+                    FolderAccessStatus.NONE -> "Не выбрана"
+                }
+
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 16.dp, vertical = 12.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = settings.musicFolderName ?: "Папка не выбрана",
+                                style = MaterialTheme.typography.titleMedium,
+                                color = palette.textPrimary,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                            Text(
+                                text = settings.musicFolderDisplayPath ?: "Выберите одну папку с MP3/FLAC файлами",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = palette.textSecondary,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
+                        Box(
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(50))
+                                .background(statusColor.copy(alpha = 0.16f))
+                                .padding(horizontal = 10.dp, vertical = 4.dp)
+                        ) {
+                            Text(
+                                text = statusText,
+                                style = MaterialTheme.typography.labelSmall,
+                                color = statusColor
+                            )
+                        }
+                    }
+
+                    Text(
+                        text = "Треков в библиотеке: $trackCount",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = palette.textSecondary
+                    )
+
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        Button(
+                            onClick = onChangeFolder,
+                            colors = ButtonDefaults.buttonColors(
+                                containerColor = palette.accent,
+                                contentColor = palette.onAccent
+                            ),
+                            shape = RoundedCornerShape(12.dp),
+                            modifier = Modifier
+                                .weight(1f)
+                                .testTag("settings_change_folder_btn")
+                        ) {
+                            Icon(Icons.Rounded.FolderOpen, contentDescription = null, modifier = Modifier.size(18.dp))
+                            Spacer(modifier = Modifier.width(6.dp))
+                            Text("Сменить")
+                        }
+                        OutlinedButton(
+                            onClick = onRescanMusic,
+                            enabled = !scanState.isScanning && folderAccessStatus == FolderAccessStatus.ACCESSIBLE,
+                            shape = RoundedCornerShape(12.dp),
+                            modifier = Modifier
+                                .weight(1f)
+                                .testTag("settings_rescan_btn")
+                        ) {
+                            if (scanState.isScanning) {
+                                CircularProgressIndicator(
+                                    modifier = Modifier.size(16.dp),
+                                    strokeWidth = 2.dp,
+                                    color = palette.accent
+                                )
+                            } else {
+                                Icon(Icons.Rounded.Refresh, contentDescription = null, tint = palette.textPrimary, modifier = Modifier.size(18.dp))
+                            }
+                            Spacer(modifier = Modifier.width(6.dp))
+                            Text(
+                                text = if (scanState.isScanning) "${scanState.scannedCount}" else "Обновить",
+                                color = palette.textPrimary
+                            )
+                        }
+                    }
+                }
+            }
+        }
+
+        // 2. Appearance Section
+        item {
+            SettingsGroupCard(title = "Внешний вид") {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 8.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(12.dp)
+                ) {
+                    VerdantBrandMark(
+                        modifier = Modifier.size(44.dp),
+                        showBadgeBackground = true,
+                        cornerRadius = 12.dp
+                    )
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = "Выбор темы и иконки",
+                            style = MaterialTheme.typography.titleMedium,
+                            color = palette.textPrimary
+                        )
+                        Text(
+                            text = "Иконка на рабочем столе автоматически подстраивается под тему",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = palette.textSecondary
+                        )
+                    }
+                }
+                LazyRow(
+                    contentPadding = PaddingValues(horizontal = 16.dp, vertical = 4.dp),
+                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    items(allThemes, key = { it.id }) { theme ->
+                        ThemePresetChip(
+                            theme = theme,
+                            selected = theme.id == settings.activeThemeId,
+                            onClick = { onSelectTheme(theme.id) }
+                        )
+                    }
+                }
+
+                Spacer(modifier = Modifier.height(6.dp))
+                SettingsRowItem(
+                    icon = Icons.Rounded.Palette,
+                    title = "Студия тем",
+                    subtitle = "Собственные цвета, градиенты и пресеты",
+                    onClick = onOpenThemeStudio,
+                    modifier = Modifier.testTag("settings_open_theme_studio")
+                )
+                HorizontalDivider(color = palette.divider, modifier = Modifier.padding(horizontal = 16.dp))
+                SettingsSwitchItem(
+                    icon = Icons.Rounded.AutoAwesome,
+                    title = "Анимации интерфейса",
+                    subtitle = "Плавное вращение винила и переходы",
+                    checked = settings.animationsEnabled,
+                    onCheckedChange = onToggleAnimations
+                )
+                HorizontalDivider(color = palette.divider, modifier = Modifier.padding(horizontal = 16.dp))
+                SettingsSwitchItem(
+                    icon = Icons.Rounded.GraphicEq,
+                    title = "Свечение от обложки",
+                    subtitle = "Динамический градиент фона в плеере",
+                    checked = settings.artworkGlowEnabled,
+                    onCheckedChange = onToggleArtworkGlow
+                )
+            }
+        }
+
+        // 3. Playback Section
+        item {
+            SettingsGroupCard(title = "Воспроизведение") {
+                SettingsSwitchItem(
+                    icon = Icons.Rounded.GraphicEq,
+                    title = "Воспроизведение без пауз",
+                    subtitle = "Непрерывный переход между треками",
+                    checked = settings.gaplessPlayback,
+                    onCheckedChange = onToggleGapless
+                )
+                HorizontalDivider(color = palette.divider, modifier = Modifier.padding(horizontal = 16.dp))
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 16.dp, vertical = 10.dp)
+                ) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        Text("Плавное появление (кроссфейд)", style = MaterialTheme.typography.titleMedium, color = palette.textPrimary)
+                        Text(
+                            text = if (settings.crossfadeSeconds == 0) "Выкл" else "${settings.crossfadeSeconds} с",
+                            style = MaterialTheme.typography.labelLarge,
+                            color = palette.accent
+                        )
+                    }
+                    Slider(
+                        value = settings.crossfadeSeconds.toFloat(),
+                        onValueChange = { onCrossfadeChange(it.toInt()) },
+                        valueRange = 0f..8f,
+                        steps = 7,
+                        colors = SliderDefaults.colors(
+                            thumbColor = palette.accent,
+                            activeTrackColor = palette.accent,
+                            inactiveTrackColor = palette.textPrimary.copy(alpha = 0.14f)
+                        )
+                    )
+                }
+                HorizontalDivider(color = palette.divider, modifier = Modifier.padding(horizontal = 16.dp))
+                SettingsRowItem(
+                    icon = Icons.Rounded.Refresh,
+                    title = "Повтор по умолчанию",
+                    subtitle = when (settings.repeatMode) {
+                        RepeatMode.OFF -> "Выключен"
+                        RepeatMode.ALL -> "Вся очередь"
+                        RepeatMode.ONE -> "Текущий трек"
+                    },
+                    onClick = onCycleRepeatDefault
+                )
+                HorizontalDivider(color = palette.divider, modifier = Modifier.padding(horizontal = 16.dp))
+                SettingsSwitchItem(
+                    icon = Icons.Rounded.SurroundSound,
+                    title = "Перемешивание",
+                    subtitle = "Случайный порядок воспроизведения",
+                    checked = settings.shuffleEnabled,
+                    onCheckedChange = { onToggleShuffleDefault() }
+                )
+                HorizontalDivider(color = palette.divider, modifier = Modifier.padding(horizontal = 16.dp))
+                SettingsSwitchItem(
+                    icon = Icons.Rounded.Headphones,
+                    title = "Учёт аудиофокуса",
+                    subtitle = "Пауза при звонках и других приложениях",
+                    checked = settings.audioFocusEnabled,
+                    onCheckedChange = onToggleAudioFocus
+                )
+                HorizontalDivider(color = palette.divider, modifier = Modifier.padding(horizontal = 16.dp))
+                SettingsRowItem(
+                    icon = Icons.Rounded.Bedtime,
+                    title = "Таймер сна",
+                    subtitle = if (sleepTimerRemainingSec != null) {
+                        String.format("Активен: %02d:%02d", sleepTimerRemainingSec / 60, sleepTimerRemainingSec % 60)
+                    } else "Выключен",
+                    onClick = onOpenSleepTimer
+                )
+            }
+        }
+
+        // 4. Audio Section
+        item {
+            SettingsGroupCard(title = "Звук") {
+                SettingsRowItem(
+                    icon = Icons.Rounded.Equalizer,
+                    title = "Эквалайзер",
+                    subtitle = "5-полосный встроенный и системный",
+                    onClick = onOpenEqualizer,
+                    modifier = Modifier.testTag("settings_equalizer_btn")
+                )
+                HorizontalDivider(color = palette.divider, modifier = Modifier.padding(horizontal = 16.dp))
+                SettingsRowItem(
+                    icon = Icons.Rounded.Headphones,
+                    title = "Вывод звука",
+                    subtitle = audioOutputLabel,
+                    onClick = {}
+                )
+                HorizontalDivider(color = palette.divider, modifier = Modifier.padding(horizontal = 16.dp))
+                SettingsSwitchItem(
+                    icon = Icons.Rounded.SurroundSound,
+                    title = "Усиление громкости",
+                    subtitle = "Повышение уровня тихих записей",
+                    checked = settings.loudnessNormalizationEnabled,
+                    onCheckedChange = onToggleNormalization
+                )
+            }
+        }
+
+        // 5. General Section
+        item {
+            SettingsGroupCard(title = "Общее") {
+                SettingsRowItem(
+                    icon = Icons.Rounded.Language,
+                    title = "Язык приложения",
+                    subtitle = "Русский",
+                    onClick = {}
+                )
+                HorizontalDivider(color = palette.divider, modifier = Modifier.padding(horizontal = 16.dp))
+                SettingsRowItem(
+                    icon = Icons.Rounded.CleaningServices,
+                    title = "Очистить кэш обложек",
+                    subtitle = "Занято: ${formatFileSize(cacheSizeBytes)}",
+                    onClick = onClearCache
+                )
+                HorizontalDivider(color = palette.divider, modifier = Modifier.padding(horizontal = 16.dp))
+                SettingsRowItem(
+                    icon = Icons.Rounded.RestartAlt,
+                    title = "Сбросить настройки",
+                    subtitle = "Темы и параметры (папка и плейлисты сохранятся)",
+                    onClick = { showResetConfirm = true }
+                )
+                HorizontalDivider(color = palette.divider, modifier = Modifier.padding(horizontal = 16.dp))
+                SettingsRowItem(
+                    icon = Icons.Rounded.Info,
+                    title = "О приложении",
+                    subtitle = "VERDANT 1.0 · Офлайн и приватно",
+                    onClick = { showAboutDialog = true }
+                )
+            }
+        }
+
+        // 6. Creator Telegram link button at bottom
+        item {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 20.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                Button(
+                    onClick = {
+                        val tgIntent = Intent(Intent.ACTION_VIEW, "https://t.me/Xinyora".toUri()).apply {
+                            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                        }
+                        runCatching {
+                            context.startActivity(tgIntent)
+                        }.onFailure {
+                            Toast.makeText(
+                                context,
+                                "Не удалось открыть Telegram (t.me/Xinyora)",
+                                Toast.LENGTH_SHORT
+                            ).show()
+                        }
+                    },
+                    shape = RoundedCornerShape(18.dp),
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = palette.secondaryBackground,
+                        contentColor = palette.textPrimary
+                    ),
+                    border = androidx.compose.foundation.BorderStroke(
+                        width = 1.dp,
+                        color = palette.accent.copy(alpha = 0.45f)
+                    ),
+                    contentPadding = PaddingValues(horizontal = 18.dp, vertical = 16.dp),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("settings_creator_telegram_btn")
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .size(36.dp)
+                            .clip(CircleShape)
+                            .background(palette.accent.copy(alpha = 0.16f)),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Icon(
+                            imageVector = Icons.AutoMirrored.Rounded.Send,
+                            contentDescription = null,
+                            tint = palette.accent,
+                            modifier = Modifier.size(18.dp)
+                        )
+                    }
+                    Spacer(modifier = Modifier.width(12.dp))
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = "Телеграм создателя",
+                            style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold),
+                            color = palette.textPrimary
+                        )
+                        Text(
+                            text = "t.me/Xinyora",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = palette.accent
+                        )
+                    }
+                    Icon(
+                        imageVector = Icons.AutoMirrored.Rounded.OpenInNew,
+                        contentDescription = null,
+                        tint = palette.textSecondary,
+                        modifier = Modifier.size(18.dp)
+                    )
+                }
+            }
+        }
+    }
+
+    if (showResetConfirm) {
+        AlertDialog(
+            onDismissRequest = { showResetConfirm = false },
+            containerColor = palette.elevatedSurface,
+            title = { Text("Сбросить настройки?", color = palette.textPrimary) },
+            text = {
+                Text(
+                    "Темы и параметры воспроизведения будут возвращены к значениям по умолчанию. Плейлисты, избранное и выбранная папка сохранятся.",
+                    color = palette.textSecondary
+                )
+            },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        showResetConfirm = false
+                        onResetSettings()
+                    },
+                    colors = ButtonDefaults.buttonColors(containerColor = palette.accent, contentColor = palette.onAccent)
+                ) { Text("Сбросить") }
+            },
+            dismissButton = {
+                TextButton(onClick = { showResetConfirm = false }) {
+                    Text("Отмена", color = palette.textSecondary)
+                }
+            }
+        )
+    }
+
+    if (showAboutDialog) {
+        AlertDialog(
+            onDismissRequest = { showAboutDialog = false },
+            containerColor = palette.elevatedSurface,
+            title = { Text("VERDANT", color = palette.accent, style = MaterialTheme.typography.headlineMedium) },
+            text = {
+                Text(
+                    "Версия 1.0\n\nПриватный офлайн-музыкальный плеер для локальных MP3, FLAC, M4A, WAV и OGG файлов.\n\n• Работает без интернета\n• Без рекламы и трекинга\n• Доступ только к одной выбранной папке",
+                    color = palette.textPrimary
+                )
+            },
+            confirmButton = {
+                TextButton(onClick = { showAboutDialog = false }) {
+                    Text("Готово", color = palette.accent)
+                }
+            }
+        )
+    }
+}
+
+@Composable
+private fun ThemePresetChip(
+    theme: VerdantThemeConfig,
+    selected: Boolean,
+    onClick: () -> Unit
+) {
+    val palette = VerdantThemeTokens.palette
+    Column(
+        modifier = Modifier
+            .width(108.dp)
+            .clip(RoundedCornerShape(16.dp))
+            .background(theme.secondaryBackground)
+            .border(
+                width = if (selected) 2.dp else 1.dp,
+                color = if (selected) palette.accent else palette.divider,
+                shape = RoundedCornerShape(16.dp)
+            )
+            .clickable(onClick = onClick)
+            .padding(10.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp)
+    ) {
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(38.dp)
+                .clip(RoundedCornerShape(10.dp))
+                .background(
+                    Brush.linearGradient(
+                        colors = listOf(theme.background, theme.gradientEnd)
+                    )
+                ),
+            contentAlignment = Alignment.Center
+        ) {
+            Row(horizontalArrangement = Arrangement.spacedBy(4.dp), verticalAlignment = Alignment.CenterVertically) {
+                Box(
+                    modifier = Modifier
+                        .size(18.dp)
+                        .clip(CircleShape)
+                        .background(theme.accent)
+                )
+                Box(
+                    modifier = Modifier
+                        .size(12.dp)
+                        .clip(CircleShape)
+                        .background(theme.secondaryAccent)
+                )
+            }
+            if (selected) {
+                Box(
+                    modifier = Modifier
+                        .align(Alignment.TopEnd)
+                        .padding(4.dp)
+                        .size(16.dp)
+                        .clip(CircleShape)
+                        .background(palette.accent),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.Check,
+                        contentDescription = null,
+                        tint = palette.onAccent,
+                        modifier = Modifier.size(11.dp)
+                    )
+                }
+            }
+        }
+        Text(
+            text = theme.name,
+            style = MaterialTheme.typography.labelMedium,
+            color = if (selected) palette.accent else Color.White,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis
+        )
+    }
+}
+
+@Composable
+private fun SettingsGroupCard(
+    title: String,
+    content: @Composable () -> Unit
+) {
+    val palette = VerdantThemeTokens.palette
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 20.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp)
+    ) {
+        Text(
+            text = title.uppercase(),
+            style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
+            color = palette.accent,
+            modifier = Modifier.padding(start = 4.dp)
+        )
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .clip(RoundedCornerShape(20.dp))
+                .background(palette.secondaryBackground)
+                .border(1.dp, palette.divider, RoundedCornerShape(20.dp))
+        ) {
+            content()
+        }
+    }
+}
+
+@Composable
+private fun SettingsRowItem(
+    icon: ImageVector,
+    title: String,
+    subtitle: String,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val palette = VerdantThemeTokens.palette
+    Row(
+        modifier = modifier
+            .fillMaxWidth()
+            .clickable(onClick = onClick)
+            .padding(horizontal = 16.dp, vertical = 14.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(14.dp)
+    ) {
+        Icon(icon, contentDescription = null, tint = palette.accent, modifier = Modifier.size(22.dp))
+        Column(modifier = Modifier.weight(1f)) {
+            Text(title, style = MaterialTheme.typography.titleMedium, color = palette.textPrimary)
+            Text(subtitle, style = MaterialTheme.typography.bodySmall, color = palette.textSecondary)
+        }
+    }
+}
+
+@Composable
+private fun SettingsSwitchItem(
+    icon: ImageVector,
+    title: String,
+    subtitle: String,
+    checked: Boolean,
+    onCheckedChange: (Boolean) -> Unit
+) {
+    val palette = VerdantThemeTokens.palette
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clickable { onCheckedChange(!checked) }
+            .padding(horizontal = 16.dp, vertical = 10.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(14.dp)
+    ) {
+        Icon(icon, contentDescription = null, tint = palette.accent, modifier = Modifier.size(22.dp))
+        Column(modifier = Modifier.weight(1f)) {
+            Text(title, style = MaterialTheme.typography.titleMedium, color = palette.textPrimary)
+            Text(subtitle, style = MaterialTheme.typography.bodySmall, color = palette.textSecondary)
+        }
+        Switch(
+            checked = checked,
+            onCheckedChange = onCheckedChange,
+            colors = SwitchDefaults.colors(
+                checkedThumbColor = palette.onAccent,
+                checkedTrackColor = palette.accent
+            )
+        )
+    }
+}

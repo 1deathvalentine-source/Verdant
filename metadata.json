@@ -1,0 +1,6 @@
+{
+  "name": "VERDANT",
+  "description": "Премиальный офлайн-музыкальный плеер с анимированным винилом, кастомными темами и библиотекой из одной выбранной папки.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
