@@ -413,15 +413,30 @@ class PlaybackController(
     private fun startProgressLoop() {
         if (progressJob?.isActive == true) return
         progressJob = scope.launch {
+            var tick = 0
             while (true) {
                 controller?.let { mc ->
                     val dur = if (mc.duration > 0L) mc.duration else _state.value.currentTrack?.durationMs ?: 0L
+                    val pos = mc.currentPosition.coerceAtLeast(0L)
                     _state.update {
                         it.copy(
-                            positionMs = mc.currentPosition.coerceAtLeast(0L),
+                            positionMs = pos,
                             durationMs = dur
                         )
                     }
+                    if (tick % 8 == 0) {
+                        val cur = _state.value.currentTrack
+                        com.example.widget.VerdantWidgetUpdater.updateState(
+                            context = context,
+                            title = cur?.title,
+                            artist = cur?.artist,
+                            artworkPath = cur?.artworkPath,
+                            isPlaying = mc.isPlaying,
+                            positionMs = pos,
+                            durationMs = dur
+                        )
+                    }
+                    tick++
                 }
                 delay(250L)
             }

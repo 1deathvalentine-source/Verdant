@@ -5,6 +5,7 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -16,6 +17,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
@@ -41,7 +43,12 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -56,7 +63,11 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import coil.compose.AsyncImage
+import kotlinx.coroutines.delay
 import com.example.R
 import com.example.data.model.Album
 import com.example.data.model.LibrarySnapshot
@@ -86,13 +97,31 @@ fun HomeScreen(
     modifier: Modifier = Modifier
 ) {
     val palette = VerdantThemeTokens.palette
-    val greeting = remember {
-        when (Calendar.getInstance().get(Calendar.HOUR_OF_DAY)) {
-            in 5..11 -> "Доброе утро"
-            in 12..17 -> "Добрый день"
-            in 18..22 -> "Добрый вечер"
-            else -> "Доброй ночи"
+    var currentHour by remember { mutableIntStateOf(Calendar.getInstance().get(Calendar.HOUR_OF_DAY)) }
+    val lifecycleOwner = LocalLifecycleOwner.current
+
+    DisposableEffect(lifecycleOwner) {
+        val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_RESUME) {
+                currentHour = Calendar.getInstance().get(Calendar.HOUR_OF_DAY)
+            }
         }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
+    }
+
+    LaunchedEffect(Unit) {
+        while (true) {
+            currentHour = Calendar.getInstance().get(Calendar.HOUR_OF_DAY)
+            delay(30_000L)
+        }
+    }
+
+    val greeting = when (currentHour) {
+        in 5..11 -> "Доброе утро"
+        in 12..16 -> "Добрый день"
+        in 17..22 -> "Добрый вечер"
+        else -> "Доброй ночи"
     }
 
     val previewPainter = if (LocalInspectionMode.current) {
@@ -101,6 +130,7 @@ fun HomeScreen(
 
     LazyColumn(
         modifier = modifier.fillMaxSize(),
+        horizontalAlignment = Alignment.CenterHorizontally,
         contentPadding = PaddingValues(
             top = 12.dp,
             bottom = bottomPadding.calculateBottomPadding() + 24.dp
@@ -112,6 +142,7 @@ fun HomeScreen(
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
+                    .widthIn(max = 1040.dp)
                     .padding(horizontal = 20.dp),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.SpaceBetween
@@ -158,15 +189,21 @@ fun HomeScreen(
 
         // Atmospheric Hero Card
         item {
-            Box(
+            BoxWithConstraints(
                 modifier = Modifier
                     .fillMaxWidth()
+                    .widthIn(max = 1040.dp)
                     .padding(horizontal = 20.dp)
-                    .height(152.dp)
-                    .clip(RoundedCornerShape(24.dp))
-                    .border(1.dp, palette.accent.copy(alpha = 0.20f), RoundedCornerShape(24.dp))
-                    .background(palette.elevatedSurface)
             ) {
+                val heroHeight = if (maxWidth >= 640.dp) 182.dp else 152.dp
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(heroHeight)
+                        .clip(RoundedCornerShape(24.dp))
+                        .border(1.dp, palette.accent.copy(alpha = 0.20f), RoundedCornerShape(24.dp))
+                        .background(palette.elevatedSurface)
+                ) {
                 AsyncImage(
                     model = R.drawable.img_home_atmosphere_1798174865404,
                     contentDescription = null,
@@ -263,54 +300,96 @@ fun HomeScreen(
                         }
                     }
                 }
+                }
             }
         }
 
-        // Quick Library Shortcuts (2x2 compact grid)
+        // Quick Library Shortcuts (2x2 on phone, 4-column row on tablet)
         item {
-            Column(
+            BoxWithConstraints(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 20.dp),
-                verticalArrangement = Arrangement.spacedBy(10.dp)
+                    .widthIn(max = 1040.dp)
+                    .padding(horizontal = 20.dp)
             ) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(10.dp)
-                ) {
-                    ShortcutTile(
-                        title = "Все песни",
-                        subtitle = "${library.allTracks.size}",
-                        icon = Icons.Rounded.LibraryMusic,
-                        onClick = { onOpenLibraryTab(0) },
-                        modifier = Modifier.weight(1f)
-                    )
-                    ShortcutTile(
-                        title = "Избранное",
-                        subtitle = "${library.favoriteTracks.size}",
-                        icon = Icons.Rounded.Favorite,
-                        onClick = { onOpenLibraryTab(4) },
-                        modifier = Modifier.weight(1f)
-                    )
-                }
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(10.dp)
-                ) {
-                    ShortcutTile(
-                        title = "Плейлисты",
-                        subtitle = "${library.playlists.size}",
-                        icon = Icons.Rounded.QueueMusic,
-                        onClick = { onOpenLibraryTab(3) },
-                        modifier = Modifier.weight(1f)
-                    )
-                    ShortcutTile(
-                        title = "Недавние",
-                        subtitle = "${library.recentTracks.size}",
-                        icon = Icons.Rounded.History,
-                        onClick = { onOpenLibraryTab(5) },
-                        modifier = Modifier.weight(1f)
-                    )
+                if (maxWidth >= 620.dp) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(12.dp)
+                    ) {
+                        ShortcutTile(
+                            title = "Все песни",
+                            subtitle = "${library.allTracks.size}",
+                            icon = Icons.Rounded.LibraryMusic,
+                            onClick = { onOpenLibraryTab(0) },
+                            modifier = Modifier.weight(1f)
+                        )
+                        ShortcutTile(
+                            title = "Избранное",
+                            subtitle = "${library.favoriteTracks.size}",
+                            icon = Icons.Rounded.Favorite,
+                            onClick = { onOpenLibraryTab(4) },
+                            modifier = Modifier.weight(1f)
+                        )
+                        ShortcutTile(
+                            title = "Плейлисты",
+                            subtitle = "${library.playlists.size}",
+                            icon = Icons.Rounded.QueueMusic,
+                            onClick = { onOpenLibraryTab(3) },
+                            modifier = Modifier.weight(1f)
+                        )
+                        ShortcutTile(
+                            title = "Недавние",
+                            subtitle = "${library.recentTracks.size}",
+                            icon = Icons.Rounded.History,
+                            onClick = { onOpenLibraryTab(5) },
+                            modifier = Modifier.weight(1f)
+                        )
+                    }
+                } else {
+                    Column(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(10.dp)
+                        ) {
+                            ShortcutTile(
+                                title = "Все песни",
+                                subtitle = "${library.allTracks.size}",
+                                icon = Icons.Rounded.LibraryMusic,
+                                onClick = { onOpenLibraryTab(0) },
+                                modifier = Modifier.weight(1f)
+                            )
+                            ShortcutTile(
+                                title = "Избранное",
+                                subtitle = "${library.favoriteTracks.size}",
+                                icon = Icons.Rounded.Favorite,
+                                onClick = { onOpenLibraryTab(4) },
+                                modifier = Modifier.weight(1f)
+                            )
+                        }
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(10.dp)
+                        ) {
+                            ShortcutTile(
+                                title = "Плейлисты",
+                                subtitle = "${library.playlists.size}",
+                                icon = Icons.Rounded.QueueMusic,
+                                onClick = { onOpenLibraryTab(3) },
+                                modifier = Modifier.weight(1f)
+                            )
+                            ShortcutTile(
+                                title = "Недавние",
+                                subtitle = "${library.recentTracks.size}",
+                                icon = Icons.Rounded.History,
+                                onClick = { onOpenLibraryTab(5) },
+                                modifier = Modifier.weight(1f)
+                            )
+                        }
+                    }
                 }
             }
         }
@@ -321,6 +400,7 @@ fun HomeScreen(
                 Column(
                     modifier = Modifier
                         .fillMaxWidth()
+                        .widthIn(max = 1040.dp)
                         .padding(horizontal = 20.dp)
                         .clip(RoundedCornerShape(22.dp))
                         .background(palette.secondaryBackground)
@@ -418,7 +498,12 @@ fun HomeScreen(
         // Albums
         if (library.albums.isNotEmpty()) {
             item {
-                Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .widthIn(max = 1040.dp),
+                    verticalArrangement = Arrangement.spacedBy(12.dp)
+                ) {
                     SectionHeader(
                         title = "Альбомы",
                         onSeeAll = { onOpenLibraryTab(1) }
@@ -470,7 +555,12 @@ fun HomeScreen(
         // Playlists
         if (library.playlists.isNotEmpty()) {
             item {
-                Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .widthIn(max = 1040.dp),
+                    verticalArrangement = Arrangement.spacedBy(12.dp)
+                ) {
                     SectionHeader(
                         title = "Плейлисты",
                         onSeeAll = { onOpenLibraryTab(3) }
@@ -607,7 +697,12 @@ private fun TrackCarouselSection(
     onTrackClick: (Int) -> Unit
 ) {
     val palette = VerdantThemeTokens.palette
-    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .widthIn(max = 1040.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp)
+    ) {
         SectionHeader(title = title, onSeeAll = onSeeAll)
         LazyRow(
             contentPadding = PaddingValues(horizontal = 20.dp),

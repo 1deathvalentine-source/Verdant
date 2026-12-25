@@ -4,6 +4,7 @@ import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -14,6 +15,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -73,10 +75,11 @@ fun CollectionDetailScreen(
         modifier = modifier
             .fillMaxSize()
             .background(palette.background),
+        horizontalAlignment = Alignment.CenterHorizontally,
         contentPadding = PaddingValues(bottom = bottomPadding.calculateBottomPadding() + 28.dp)
     ) {
         item {
-            Box(
+            BoxWithConstraints(
                 modifier = Modifier
                     .fillMaxWidth()
                     .background(
@@ -87,10 +90,14 @@ fun CollectionDetailScreen(
                             )
                         )
                     )
-                    .padding(horizontal = 16.dp, vertical = 12.dp)
+                    .padding(horizontal = 16.dp, vertical = 12.dp),
+                contentAlignment = Alignment.Center
             ) {
+                val isWide = maxWidth >= 640.dp
                 Column(
-                    modifier = Modifier.fillMaxWidth(),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .widthIn(max = 960.dp),
                     horizontalAlignment = Alignment.CenterHorizontally
                 ) {
                     Row(
@@ -123,68 +130,139 @@ fun CollectionDetailScreen(
 
                     Spacer(modifier = Modifier.height(6.dp))
 
-                    ArtworkImage(
-                        artworkPath = artworkPath,
-                        contentDescription = title,
-                        modifier = Modifier.size(196.dp),
-                        shape = RoundedCornerShape(24.dp),
-                        showVinylFallback = true
-                    )
-
-                    Spacer(modifier = Modifier.height(16.dp))
-
-                    Text(
-                        text = title,
-                        style = MaterialTheme.typography.headlineLarge,
-                        color = palette.textPrimary,
-                        textAlign = TextAlign.Center,
-                        maxLines = 2,
-                        overflow = TextOverflow.Ellipsis
-                    )
-                    Spacer(modifier = Modifier.height(4.dp))
-                    Text(
-                        text = "$subtitle · ${tracks.size} тр." + if (totalDur > 0L) " · ${formatDuration(totalDur)}" else "",
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = palette.textSecondary,
-                        textAlign = TextAlign.Center
-                    )
-
-                    Spacer(modifier = Modifier.height(18.dp))
-
-                    if (tracks.isNotEmpty()) {
+                    if (isWide) {
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .padding(horizontal = 8.dp),
-                            horizontalArrangement = Arrangement.spacedBy(12.dp)
+                                .padding(horizontal = 12.dp, vertical = 8.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(28.dp)
                         ) {
-                            Button(
-                                onClick = { onPlayTracks(tracks, 0, title, false) },
-                                colors = ButtonDefaults.buttonColors(
-                                    containerColor = palette.accent,
-                                    contentColor = palette.onAccent
-                                ),
-                                shape = RoundedCornerShape(50),
-                                modifier = Modifier
-                                    .weight(1f)
-                                    .height(48.dp)
+                            ArtworkImage(
+                                artworkPath = artworkPath,
+                                contentDescription = title,
+                                modifier = Modifier.size(210.dp),
+                                shape = RoundedCornerShape(26.dp),
+                                showVinylFallback = true
+                            )
+                            Column(
+                                modifier = Modifier.weight(1f),
+                                verticalArrangement = Arrangement.spacedBy(8.dp)
                             ) {
-                                Icon(Icons.Rounded.PlayArrow, contentDescription = null)
-                                Spacer(modifier = Modifier.width(6.dp))
-                                Text("Слушать")
-                            }
+                                Text(
+                                    text = title,
+                                    style = MaterialTheme.typography.displaySmall,
+                                    color = palette.textPrimary,
+                                    maxLines = 2,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                                Text(
+                                    text = "$subtitle · ${tracks.size} тр." + if (totalDur > 0L) " · ${formatDuration(totalDur)}" else "",
+                                    style = MaterialTheme.typography.bodyLarge,
+                                    color = palette.textSecondary
+                                )
+                                Spacer(modifier = Modifier.height(8.dp))
+                                if (tracks.isNotEmpty()) {
+                                    Row(
+                                        modifier = Modifier.widthIn(max = 380.dp),
+                                        horizontalArrangement = Arrangement.spacedBy(12.dp)
+                                    ) {
+                                        Button(
+                                            onClick = { onPlayTracks(tracks, 0, title, false) },
+                                            colors = ButtonDefaults.buttonColors(
+                                                containerColor = palette.accent,
+                                                contentColor = palette.onAccent
+                                            ),
+                                            shape = RoundedCornerShape(50),
+                                            modifier = Modifier
+                                                .weight(1f)
+                                                .height(48.dp)
+                                        ) {
+                                            Icon(Icons.Rounded.PlayArrow, contentDescription = null)
+                                            Spacer(modifier = Modifier.width(6.dp))
+                                            Text("Слушать")
+                                        }
 
-                            OutlinedButton(
-                                onClick = { onPlayTracks(tracks, 0, title, true) },
-                                shape = RoundedCornerShape(50),
-                                border = androidx.compose.foundation.BorderStroke(1.dp, palette.textPrimary.copy(alpha = 0.25f)),
+                                        OutlinedButton(
+                                            onClick = { onPlayTracks(tracks, 0, title, true) },
+                                            shape = RoundedCornerShape(50),
+                                            border = androidx.compose.foundation.BorderStroke(1.dp, palette.textPrimary.copy(alpha = 0.25f)),
+                                            modifier = Modifier
+                                                .weight(1f)
+                                                .height(48.dp)
+                                        ) {
+                                            Icon(Icons.Rounded.Shuffle, contentDescription = null, tint = palette.textPrimary)
+                                            Spacer(modifier = Modifier.width(6.dp))
+                                            Text("Микс", color = palette.textPrimary)
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    } else {
+                        ArtworkImage(
+                            artworkPath = artworkPath,
+                            contentDescription = title,
+                            modifier = Modifier.size(196.dp),
+                            shape = RoundedCornerShape(24.dp),
+                            showVinylFallback = true
+                        )
+
+                        Spacer(modifier = Modifier.height(16.dp))
+
+                        Text(
+                            text = title,
+                            style = MaterialTheme.typography.headlineLarge,
+                            color = palette.textPrimary,
+                            textAlign = TextAlign.Center,
+                            maxLines = 2,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                        Spacer(modifier = Modifier.height(4.dp))
+                        Text(
+                            text = "$subtitle · ${tracks.size} тр." + if (totalDur > 0L) " · ${formatDuration(totalDur)}" else "",
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = palette.textSecondary,
+                            textAlign = TextAlign.Center
+                        )
+
+                        Spacer(modifier = Modifier.height(18.dp))
+
+                        if (tracks.isNotEmpty()) {
+                            Row(
                                 modifier = Modifier
-                                    .weight(1f)
-                                    .height(48.dp)
+                                    .fillMaxWidth()
+                                    .padding(horizontal = 8.dp),
+                                horizontalArrangement = Arrangement.spacedBy(12.dp)
                             ) {
-                                Icon(Icons.Rounded.Shuffle, contentDescription = null, tint = palette.textPrimary)
-                                Spacer(modifier = Modifier.width(6.dp))
-                                Text("Микс", color = palette.textPrimary)
+                                Button(
+                                    onClick = { onPlayTracks(tracks, 0, title, false) },
+                                    colors = ButtonDefaults.buttonColors(
+                                        containerColor = palette.accent,
+                                        contentColor = palette.onAccent
+                                    ),
+                                    shape = RoundedCornerShape(50),
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .height(48.dp)
+                                ) {
+                                    Icon(Icons.Rounded.PlayArrow, contentDescription = null)
+                                    Spacer(modifier = Modifier.width(6.dp))
+                                    Text("Слушать")
+                                }
+
+                                OutlinedButton(
+                                    onClick = { onPlayTracks(tracks, 0, title, true) },
+                                    shape = RoundedCornerShape(50),
+                                    border = androidx.compose.foundation.BorderStroke(1.dp, palette.textPrimary.copy(alpha = 0.25f)),
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .height(48.dp)
+                                ) {
+                                    Icon(Icons.Rounded.Shuffle, contentDescription = null, tint = palette.textPrimary)
+                                    Spacer(modifier = Modifier.width(6.dp))
+                                    Text("Микс", color = palette.textPrimary)
+                                }
                             }
                         }
                     }
@@ -219,7 +297,10 @@ fun CollectionDetailScreen(
                     onAddToPlaylist = { onAddToPlaylist(track) },
                     onShowInfo = { onShowTrackInfo(track) },
                     onRemoveFromPlaylist = onRemoveFromPlaylist?.let { cb -> { cb(track) } },
-                    modifier = Modifier.padding(horizontal = 8.dp)
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .widthIn(max = 960.dp)
+                        .padding(horizontal = 8.dp)
                 )
             }
         }

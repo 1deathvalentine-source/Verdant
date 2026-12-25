@@ -51,6 +51,14 @@ class VerdantPlaybackService : MediaSessionService() {
             override fun onAudioSessionIdChanged(audioSessionId: Int) {
                 effectsManager?.attachAudioSession(audioSessionId)
             }
+
+            override fun onIsPlayingChanged(isPlaying: Boolean) {
+                pushWidgetSnapshot(exoPlayer)
+            }
+
+            override fun onMediaItemTransition(mediaItem: MediaItem?, reason: Int) {
+                pushWidgetSnapshot(exoPlayer)
+            }
         })
 
         player = exoPlayer
@@ -91,6 +99,19 @@ class VerdantPlaybackService : MediaSessionService() {
                 setSmallIcon(R.drawable.ic_notification_verdant)
             }
         setMediaNotificationProvider(notificationProvider)
+    }
+
+    private fun pushWidgetSnapshot(exoPlayer: ExoPlayer) {
+        val meta = exoPlayer.currentMediaItem?.mediaMetadata
+        com.example.widget.VerdantWidgetUpdater.updateState(
+            context = this,
+            title = meta?.title?.toString() ?: "VERDANT",
+            artist = meta?.artist?.toString() ?: "Откройте приложение",
+            artworkPath = meta?.artworkUri?.path,
+            isPlaying = exoPlayer.isPlaying,
+            positionMs = exoPlayer.currentPosition.coerceAtLeast(0L),
+            durationMs = exoPlayer.duration.coerceAtLeast(0L)
+        )
     }
 
     override fun onGetSession(controllerInfo: MediaSession.ControllerInfo): MediaSession? {
@@ -153,6 +174,49 @@ object VerdantServiceBridge {
 
     fun unregisterPlayer() {
         activePlayer = null
+    }
+
+    fun togglePlayPause(): Boolean {
+        val p = activePlayer ?: return false
+        mainHandler.post {
+            if (p.isPlaying) {
+                p.pause()
+            } else if (p.mediaItemCount > 0) {
+                if (p.playbackState == Player.STATE_ENDED) p.seekTo(0, 0L)
+                p.prepare()
+                p.play()
+            }
+        }
+        return true
+    }
+
+    fun skipNext(): Boolean {
+        val p = activePlayer ?: return false
+        mainHandler.post {
+            if (p.hasNextMediaItem()) {
+                p.seekToNextMediaItem()
+                p.play()
+            } else if (p.mediaItemCount > 0) {
+                p.seekTo(0, 0L)
+                p.play()
+            }
+        }
+        return true
+    }
+
+    fun skipPrevious(): Boolean {
+        val p = activePlayer ?: return false
+        mainHandler.post {
+            if (p.currentPosition > 3500L) {
+                p.seekTo(0L)
+            } else if (p.hasPreviousMediaItem()) {
+                p.seekToPreviousMediaItem()
+                p.play()
+            } else if (p.mediaItemCount > 0) {
+                p.seekTo(0L)
+            }
+        }
+        return true
     }
 
     fun setHandleAudioFocus(enabled: Boolean) {

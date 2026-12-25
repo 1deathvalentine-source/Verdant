@@ -146,6 +146,11 @@ class VerdantViewModel(private val container: AppContainer) : ViewModel() {
                 }
                 .collect { theme ->
                     AppIconSwitcher.syncForTheme(container.appContext, theme)
+                    com.example.widget.VerdantWidgetUpdater.updateState(
+                        context = container.appContext,
+                        accentColor = theme.accentHex.toInt(),
+                        bgColor = theme.secondaryBackgroundHex.toInt()
+                    )
                 }
         }
     }

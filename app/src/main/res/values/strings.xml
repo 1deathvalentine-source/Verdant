@@ -189,4 +189,9 @@
     <string name="toast_sleep_timer_set">Таймер сна: %1$d мин</string>
     <string name="toast_sleep_timer_off">Таймер сна выключен</string>
     <string name="toast_theme_saved">Тема сохранена</string>
+
+    <!-- Widgets -->
+    <string name="widget_idle_subtitle">Нажмите, чтобы выбрать музыку</string>
+    <string name="widget_compact_desc">VERDANT · Компактный плеер (4×1)</string>
+    <string name="widget_large_desc">VERDANT · Плеер с обложкой и прогрессом (4×2)</string>
 </resources>

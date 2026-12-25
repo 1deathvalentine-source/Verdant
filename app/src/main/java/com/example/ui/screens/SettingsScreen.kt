@@ -17,6 +17,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
@@ -61,6 +62,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -69,6 +71,7 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.core.net.toUri
 import com.example.data.model.AppSettings
 import com.example.data.model.FolderAccessStatus
@@ -118,6 +121,7 @@ fun SettingsScreen(
 
     LazyColumn(
         modifier = modifier.fillMaxSize(),
+        horizontalAlignment = Alignment.CenterHorizontally,
         contentPadding = PaddingValues(
             top = 12.dp,
             bottom = bottomPadding.calculateBottomPadding() + 28.dp
@@ -129,7 +133,10 @@ fun SettingsScreen(
                 text = "Настройки",
                 style = MaterialTheme.typography.displayMedium,
                 color = palette.textPrimary,
-                modifier = Modifier.padding(horizontal = 20.dp)
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .widthIn(max = 840.dp)
+                    .padding(horizontal = 20.dp)
             )
         }
 
@@ -448,76 +455,134 @@ fun SettingsScreen(
             }
         }
 
-        // 6. Creator Telegram link button at bottom
+        // 6. Creator Telegram card button at bottom
         item {
-            Column(
+            val tgSky = Color(0xFF2AABEE)
+            val tgDeep = Color(0xFF1E88C8)
+            val tgLight = Color(0xFF6DD5FA)
+            Box(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 20.dp),
-                verticalArrangement = Arrangement.spacedBy(8.dp)
+                    .widthIn(max = 840.dp)
+                    .padding(horizontal = 20.dp)
             ) {
-                Button(
-                    onClick = {
-                        val tgIntent = Intent(Intent.ACTION_VIEW, "https://t.me/Xinyora".toUri()).apply {
-                            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-                        }
-                        runCatching {
-                            context.startActivity(tgIntent)
-                        }.onFailure {
-                            Toast.makeText(
-                                context,
-                                "Не удалось открыть Telegram (t.me/Xinyora)",
-                                Toast.LENGTH_SHORT
-                            ).show()
-                        }
-                    },
-                    shape = RoundedCornerShape(18.dp),
-                    colors = ButtonDefaults.buttonColors(
-                        containerColor = palette.secondaryBackground,
-                        contentColor = palette.textPrimary
-                    ),
-                    border = androidx.compose.foundation.BorderStroke(
-                        width = 1.dp,
-                        color = palette.accent.copy(alpha = 0.45f)
-                    ),
-                    contentPadding = PaddingValues(horizontal = 18.dp, vertical = 16.dp),
+                Box(
                     modifier = Modifier
                         .fillMaxWidth()
+                        .clip(RoundedCornerShape(22.dp))
+                        .background(
+                            Brush.horizontalGradient(
+                                colors = listOf(
+                                    Color(0xFF0E2333),
+                                    Color(0xFF112C40),
+                                    palette.secondaryBackground
+                                )
+                            )
+                        )
+                        .border(
+                            width = 1.25.dp,
+                            brush = Brush.horizontalGradient(
+                                colors = listOf(
+                                    tgSky.copy(alpha = 0.75f),
+                                    tgLight.copy(alpha = 0.35f),
+                                    palette.accent.copy(alpha = 0.45f)
+                                )
+                            ),
+                            shape = RoundedCornerShape(22.dp)
+                        )
+                        .clickable {
+                            val tgIntent = Intent(Intent.ACTION_VIEW, "https://t.me/Xinyora".toUri()).apply {
+                                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                            }
+                            runCatching {
+                                context.startActivity(tgIntent)
+                            }.onFailure {
+                                Toast.makeText(
+                                    context,
+                                    "Не удалось открыть Telegram (t.me/Xinyora)",
+                                    Toast.LENGTH_SHORT
+                                ).show()
+                            }
+                        }
                         .testTag("settings_creator_telegram_btn")
+                        .padding(horizontal = 16.dp, vertical = 14.dp)
                 ) {
-                    Box(
-                        modifier = Modifier
-                            .size(36.dp)
-                            .clip(CircleShape)
-                            .background(palette.accent.copy(alpha = 0.16f)),
-                        contentAlignment = Alignment.Center
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(14.dp)
                     ) {
-                        Icon(
-                            imageVector = Icons.AutoMirrored.Rounded.Send,
-                            contentDescription = null,
-                            tint = palette.accent,
-                            modifier = Modifier.size(18.dp)
-                        )
+                        // Luminous Telegram paper-plane badge
+                        Box(
+                            modifier = Modifier
+                                .size(50.dp)
+                                .clip(CircleShape)
+                                .background(tgSky.copy(alpha = 0.16f)),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .size(40.dp)
+                                    .clip(CircleShape)
+                                    .background(
+                                        Brush.linearGradient(
+                                            colors = listOf(tgLight, tgSky, tgDeep)
+                                        )
+                                    ),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Icon(
+                                    imageVector = Icons.AutoMirrored.Rounded.Send,
+                                    contentDescription = null,
+                                    tint = Color.White,
+                                    modifier = Modifier
+                                        .size(20.dp)
+                                        .rotate(-22f)
+                                )
+                            }
+                        }
+
+                        Column(
+                            modifier = Modifier.weight(1f),
+                            verticalArrangement = Arrangement.spacedBy(2.dp)
+                        ) {
+                            Text(
+                                text = "Телеграм создателя",
+                                style = MaterialTheme.typography.titleMedium.copy(
+                                    fontWeight = FontWeight.Bold,
+                                    letterSpacing = 0.2.sp
+                                ),
+                                color = Color.White,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                            Text(
+                                text = "@Xinyora · связь и обновления",
+                                style = MaterialTheme.typography.bodySmall.copy(
+                                    fontWeight = FontWeight.Medium
+                                ),
+                                color = tgLight,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
+
+                        Box(
+                            modifier = Modifier
+                                .size(36.dp)
+                                .clip(CircleShape)
+                                .background(Color.White.copy(alpha = 0.08f))
+                                .border(1.dp, tgSky.copy(alpha = 0.35f), CircleShape),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Icon(
+                                imageVector = Icons.AutoMirrored.Rounded.OpenInNew,
+                                contentDescription = "Открыть Telegram",
+                                tint = tgLight,
+                                modifier = Modifier.size(17.dp)
+                            )
+                        }
                     }
-                    Spacer(modifier = Modifier.width(12.dp))
-                    Column(modifier = Modifier.weight(1f)) {
-                        Text(
-                            text = "Телеграм создателя",
-                            style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold),
-                            color = palette.textPrimary
-                        )
-                        Text(
-                            text = "t.me/Xinyora",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = palette.accent
-                        )
-                    }
-                    Icon(
-                        imageVector = Icons.AutoMirrored.Rounded.OpenInNew,
-                        contentDescription = null,
-                        tint = palette.textSecondary,
-                        modifier = Modifier.size(18.dp)
-                    )
                 }
             }
         }
@@ -656,6 +721,7 @@ private fun SettingsGroupCard(
     Column(
         modifier = Modifier
             .fillMaxWidth()
+            .widthIn(max = 840.dp)
             .padding(horizontal = 20.dp),
         verticalArrangement = Arrangement.spacedBy(8.dp)
     ) {

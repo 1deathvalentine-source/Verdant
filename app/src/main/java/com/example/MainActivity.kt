@@ -53,14 +53,17 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
@@ -84,6 +87,7 @@ import com.example.ui.components.MiniPlayerBar
 import com.example.ui.components.SleepTimerDialog
 import com.example.ui.components.TextInputDialog
 import com.example.ui.components.TrackInfoDialog
+import com.example.ui.components.VerdantEntranceOverlay
 import com.example.ui.screens.CollectionDetailScreen
 import com.example.ui.screens.CustomThemeStudioScreen
 import com.example.ui.screens.HomeScreen
@@ -148,12 +152,38 @@ private fun VerdantRootApp(viewModel: VerdantViewModel) {
         }
     }
 
+    // Brief launch / resume transition state
+    var entranceTrigger by remember { mutableIntStateOf(1) }
+    var showEntranceOverlay by remember { mutableStateOf(true) }
+    var isResumeTransition by remember { mutableStateOf(false) }
+    var entranceRevealProgress by remember { mutableFloatStateOf(0f) }
+    var wentToBackground by remember { mutableStateOf(false) }
+
+    val currentAnimationsEnabled by rememberUpdatedState(settings.animationsEnabled)
+
     val lifecycleOwner = LocalLifecycleOwner.current
     androidx.compose.runtime.DisposableEffect(lifecycleOwner) {
         val observer = LifecycleEventObserver { _, event ->
-            if (event == Lifecycle.Event.ON_RESUME) {
-                viewModel.refreshFolderAccess()
-                viewModel.refreshVolume()
+            when (event) {
+                Lifecycle.Event.ON_STOP -> {
+                    wentToBackground = true
+                }
+                Lifecycle.Event.ON_START -> {
+                    if (wentToBackground) {
+                        wentToBackground = false
+                        if (currentAnimationsEnabled) {
+                            isResumeTransition = true
+                            entranceRevealProgress = 0f
+                            showEntranceOverlay = true
+                            entranceTrigger += 1
+                        }
+                    }
+                }
+                Lifecycle.Event.ON_RESUME -> {
+                    viewModel.refreshFolderAccess()
+                    viewModel.refreshVolume()
+                }
+                else -> Unit
             }
         }
         lifecycleOwner.lifecycle.addObserver(observer)
@@ -212,22 +242,42 @@ private fun VerdantRootApp(viewModel: VerdantViewModel) {
             folderPickerLauncher.launch(null)
         }
 
-        if (!folderChecked) {
+        // Skip entrance animation instantly if user disabled animations
+        LaunchedEffect(settings.animationsEnabled) {
+            if (!settings.animationsEnabled && showEntranceOverlay) {
+                entranceRevealProgress = 1f
+                showEntranceOverlay = false
+            }
+        }
+
+        val contentRevealAlpha = if (showEntranceOverlay && settings.animationsEnabled) {
+            (0.25f + (0.75f * entranceRevealProgress)).coerceIn(0f, 1f)
+        } else 1f
+
+        Box(modifier = Modifier.fillMaxSize().background(palette.background)) {
             Box(
                 modifier = Modifier
                     .fillMaxSize()
-                    .background(palette.background)
-            )
-        } else if (folderStatus != FolderAccessStatus.ACCESSIBLE) {
-            WelcomeScreen(
-                folderAccessStatus = folderStatus,
-                scanState = scanState,
-                onChooseExistingFolder = openFolderPicker
-            )
-        } else {
-            BoxWithConstraints(
-                modifier = Modifier
-                    .fillMaxSize()
+                    .graphicsLayer {
+                        alpha = contentRevealAlpha
+                    }
+            ) {
+                if (!folderChecked) {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .background(palette.background)
+                    )
+                } else if (folderStatus != FolderAccessStatus.ACCESSIBLE) {
+                    WelcomeScreen(
+                        folderAccessStatus = folderStatus,
+                        scanState = scanState,
+                        onChooseExistingFolder = openFolderPicker
+                    )
+                } else {
+                    BoxWithConstraints(
+                        modifier = Modifier
+                            .fillMaxSize()
                     .background(
                         if (palette.gradientEnabled) {
                             Brush.verticalGradient(
@@ -686,5 +736,16 @@ private fun VerdantRootApp(viewModel: VerdantViewModel) {
                 }
             )
         }
+            } // end animated content container
+
+            if (showEntranceOverlay && settings.animationsEnabled) {
+                VerdantEntranceOverlay(
+                    triggerKey = entranceTrigger,
+                    isResumeTransition = isResumeTransition,
+                    onProgressChange = { entranceRevealProgress = it },
+                    onFinished = { showEntranceOverlay = false }
+                )
+            }
+        } // end root Box
     }
 }
