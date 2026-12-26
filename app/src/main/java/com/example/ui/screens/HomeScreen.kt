@@ -63,6 +63,7 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalInspectionMode
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
@@ -74,6 +75,8 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import coil.compose.AsyncImage
+import coil.request.ImageRequest
+import coil.size.Precision
 import kotlinx.coroutines.delay
 import com.example.R
 import com.example.data.model.Album
@@ -81,6 +84,7 @@ import com.example.data.model.LibrarySnapshot
 import com.example.data.model.PlaylistSummary
 import com.example.data.model.ScanState
 import com.example.data.model.Track
+import com.example.i18n.VerdantStringsCurrent
 import com.example.ui.components.ArtworkImage
 import com.example.ui.components.VerdantBrandMark
 import com.example.ui.theme.VerdantThemeTokens
@@ -105,6 +109,7 @@ fun HomeScreen(
     modifier: Modifier = Modifier
 ) {
     val palette = VerdantThemeTokens.palette
+    val s = VerdantStringsCurrent
     var currentHour by remember { mutableIntStateOf(Calendar.getInstance().get(Calendar.HOUR_OF_DAY)) }
     val lifecycleOwner = LocalLifecycleOwner.current
 
@@ -126,15 +131,25 @@ fun HomeScreen(
     }
 
     val greeting = when (currentHour) {
-        in 5..11 -> "Доброе утро"
-        in 12..16 -> "Добрый день"
-        in 17..22 -> "Добрый вечер"
-        else -> "Доброй ночи"
+        in 5..11 -> s.greetingMorning
+        in 12..16 -> s.greetingDay
+        in 17..22 -> s.greetingEvening
+        else -> s.greetingNight
     }
 
+    val context = LocalContext.current
     val previewPainter = if (LocalInspectionMode.current) {
         painterResource(R.drawable.img_home_atmosphere_1798174865404)
     } else null
+    val heroImageRequest = remember(context) {
+        ImageRequest.Builder(context)
+            .data(R.drawable.img_home_atmosphere_1798174865404)
+            .size(960, 480)
+            .precision(Precision.INEXACT)
+            .allowRgb565(true)
+            .crossfade(false)
+            .build()
+    }
 
     LazyColumn(
         modifier = modifier.fillMaxSize(),
@@ -198,13 +213,13 @@ fun HomeScreen(
                         onClick = onOpenSearch,
                         modifier = Modifier.testTag("home_search_btn")
                     ) {
-                        Icon(Icons.Rounded.Search, contentDescription = "Поиск", tint = palette.textPrimary)
+                        Icon(Icons.Rounded.Search, contentDescription = s.searchPlaceholder, tint = palette.textPrimary)
                     }
                     IconButton(
                         onClick = onOpenSettings,
                         modifier = Modifier.testTag("home_settings_btn")
                     ) {
-                        Icon(Icons.Rounded.Settings, contentDescription = "Настройки", tint = palette.textPrimary)
+                        Icon(Icons.Rounded.Settings, contentDescription = s.navSettings, tint = palette.textPrimary)
                     }
                 }
             }
@@ -228,7 +243,7 @@ fun HomeScreen(
                         .background(palette.elevatedSurface)
                 ) {
                 AsyncImage(
-                    model = R.drawable.img_home_atmosphere_1798174865404,
+                    model = heroImageRequest,
                     contentDescription = null,
                     placeholder = previewPainter,
                     error = previewPainter,
@@ -257,7 +272,7 @@ fun HomeScreen(
                 ) {
                     Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
                         Text(
-                            text = folderName ?: "Локальная фонотека",
+                            text = folderName ?: s.localLibraryFallback,
                             style = MaterialTheme.typography.labelMedium,
                             color = palette.accent,
                             maxLines = 1,
@@ -265,9 +280,9 @@ fun HomeScreen(
                         )
                         Text(
                             text = if (scanState.isScanning) {
-                                "Сканирование… (${scanState.scannedCount})"
+                                s.scanningFolder(scanState.scannedCount)
                             } else {
-                                "${library.allTracks.size} треков · ${library.albums.size} альб."
+                                s.heroCount(library.allTracks.size, library.albums.size)
                             },
                             style = MaterialTheme.typography.headlineMedium,
                             color = palette.textPrimary
@@ -278,7 +293,7 @@ fun HomeScreen(
                         Button(
                             onClick = {
                                 if (library.allTracks.isNotEmpty()) {
-                                    onPlayTracks(library.allTracks, 0, "Все песни", false)
+                                    onPlayTracks(library.allTracks, 0, s.contextAllSongs, false)
                                 } else onRescan()
                             },
                             colors = ButtonDefaults.buttonColors(
@@ -295,13 +310,13 @@ fun HomeScreen(
                                 modifier = Modifier.size(18.dp)
                             )
                             Spacer(modifier = Modifier.width(6.dp))
-                            Text(if (library.allTracks.isNotEmpty()) "Слушать" else "Обновить")
+                            Text(if (library.allTracks.isNotEmpty()) s.actionListen else s.actionRefresh)
                         }
 
                         if (library.allTracks.isNotEmpty()) {
                             OutlinedButton(
                                 onClick = {
-                                    onPlayTracks(library.allTracks, 0, "Перемешано", true)
+                                    onPlayTracks(library.allTracks, 0, s.contextShuffled, true)
                                 },
                                 shape = RoundedCornerShape(50),
                                 border = androidx.compose.foundation.BorderStroke(
@@ -318,7 +333,7 @@ fun HomeScreen(
                                     modifier = Modifier.size(18.dp)
                                 )
                                 Spacer(modifier = Modifier.width(6.dp))
-                                Text("Микс", color = palette.textPrimary)
+                                Text(s.actionMix, color = palette.textPrimary)
                             }
                         }
                     }
@@ -341,28 +356,28 @@ fun HomeScreen(
                         horizontalArrangement = Arrangement.spacedBy(12.dp)
                     ) {
                         ShortcutTile(
-                            title = "Все песни",
+                            title = s.tabAllSongs,
                             subtitle = "${library.allTracks.size}",
                             icon = Icons.Rounded.LibraryMusic,
                             onClick = { onOpenLibraryTab(0) },
                             modifier = Modifier.weight(1f)
                         )
                         ShortcutTile(
-                            title = "Избранное",
+                            title = s.tabFavorites,
                             subtitle = "${library.favoriteTracks.size}",
                             icon = Icons.Rounded.Favorite,
                             onClick = { onOpenLibraryTab(4) },
                             modifier = Modifier.weight(1f)
                         )
                         ShortcutTile(
-                            title = "Плейлисты",
+                            title = s.tabPlaylists,
                             subtitle = "${library.playlists.size}",
                             icon = Icons.Rounded.QueueMusic,
                             onClick = { onOpenLibraryTab(3) },
                             modifier = Modifier.weight(1f)
                         )
                         ShortcutTile(
-                            title = "Недавние",
+                            title = s.tabRecent,
                             subtitle = "${library.recentTracks.size}",
                             icon = Icons.Rounded.History,
                             onClick = { onOpenLibraryTab(5) },
@@ -379,14 +394,14 @@ fun HomeScreen(
                             horizontalArrangement = Arrangement.spacedBy(10.dp)
                         ) {
                             ShortcutTile(
-                                title = "Все песни",
+                                title = s.tabAllSongs,
                                 subtitle = "${library.allTracks.size}",
                                 icon = Icons.Rounded.LibraryMusic,
                                 onClick = { onOpenLibraryTab(0) },
                                 modifier = Modifier.weight(1f)
                             )
                             ShortcutTile(
-                                title = "Избранное",
+                                title = s.tabFavorites,
                                 subtitle = "${library.favoriteTracks.size}",
                                 icon = Icons.Rounded.Favorite,
                                 onClick = { onOpenLibraryTab(4) },
@@ -398,14 +413,14 @@ fun HomeScreen(
                             horizontalArrangement = Arrangement.spacedBy(10.dp)
                         ) {
                             ShortcutTile(
-                                title = "Плейлисты",
+                                title = s.tabPlaylists,
                                 subtitle = "${library.playlists.size}",
                                 icon = Icons.Rounded.QueueMusic,
                                 onClick = { onOpenLibraryTab(3) },
                                 modifier = Modifier.weight(1f)
                             )
                             ShortcutTile(
-                                title = "Недавние",
+                                title = s.tabRecent,
                                 subtitle = "${library.recentTracks.size}",
                                 icon = Icons.Rounded.History,
                                 onClick = { onOpenLibraryTab(5) },
@@ -445,12 +460,12 @@ fun HomeScreen(
                         }
                     }
                     Text(
-                        text = if (scanState.isScanning) "Сканирование папки…" else "В папке пока нет аудиофайлов",
+                        text = if (scanState.isScanning) s.scanningFolder(scanState.scannedCount) else s.emptyFolderTitle,
                         style = MaterialTheme.typography.titleLarge,
                         color = palette.textPrimary
                     )
                     Text(
-                        text = "Скопируйте MP3, FLAC, M4A, WAV или OGG в выбранную папку и нажмите «Пересканировать».",
+                        text = s.emptyFolderSubtitle,
                         style = MaterialTheme.typography.bodyMedium,
                         color = palette.textSecondary
                     )
@@ -463,10 +478,10 @@ fun HomeScreen(
                                 contentColor = palette.onAccent
                             )
                         ) {
-                            Text("Пересканировать")
+                            Text(s.actionRescan)
                         }
                         OutlinedButton(onClick = onChangeFolder) {
-                            Text("Сменить папку", color = palette.textPrimary)
+                            Text(s.actionChangeFolder, color = palette.textPrimary)
                         }
                     }
                 }
@@ -477,12 +492,12 @@ fun HomeScreen(
         if (library.recentTracks.isNotEmpty()) {
             item(key = "recent_carousel", contentType = "carousel") {
                 TrackCarouselSection(
-                    title = "Недавно прослушанные",
+                    title = s.sectionRecentlyPlayed,
                     tracks = library.recentTracks.take(12),
                     currentTrackKey = currentTrackKey,
                     onSeeAll = { onOpenLibraryTab(5) },
                     onTrackClick = { idx ->
-                        onPlayTracks(library.recentTracks, idx, "Недавно прослушанные", false)
+                        onPlayTracks(library.recentTracks, idx, s.contextRecent, false)
                     }
                 )
             }
@@ -492,12 +507,12 @@ fun HomeScreen(
         if (library.favoriteTracks.isNotEmpty()) {
             item(key = "favorites_carousel", contentType = "carousel") {
                 TrackCarouselSection(
-                    title = "Избранные треки",
+                    title = s.sectionFavoriteTracks,
                     tracks = library.favoriteTracks.take(12),
                     currentTrackKey = currentTrackKey,
                     onSeeAll = { onOpenLibraryTab(4) },
                     onTrackClick = { idx ->
-                        onPlayTracks(library.favoriteTracks, idx, "Избранное", false)
+                        onPlayTracks(library.favoriteTracks, idx, s.contextFavorites, false)
                     }
                 )
             }
@@ -507,12 +522,12 @@ fun HomeScreen(
         if (library.recentlyAddedTracks.isNotEmpty()) {
             item(key = "added_carousel", contentType = "carousel") {
                 TrackCarouselSection(
-                    title = "Недавно добавленные",
+                    title = s.sectionRecentlyAdded,
                     tracks = library.recentlyAddedTracks.take(12),
                     currentTrackKey = currentTrackKey,
                     onSeeAll = { onOpenLibraryTab(0) },
                     onTrackClick = { idx ->
-                        onPlayTracks(library.recentlyAddedTracks, idx, "Недавно добавленные", false)
+                        onPlayTracks(library.recentlyAddedTracks, idx, s.contextAdded, false)
                     }
                 )
             }
@@ -528,7 +543,7 @@ fun HomeScreen(
                     verticalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
                     SectionHeader(
-                        title = "Альбомы",
+                        title = s.tabAlbums,
                         onSeeAll = { onOpenLibraryTab(1) }
                     )
                     LazyRow(
@@ -589,7 +604,7 @@ fun HomeScreen(
                     verticalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
                     SectionHeader(
-                        title = "Плейлисты",
+                        title = s.tabPlaylists,
                         onSeeAll = { onOpenLibraryTab(3) }
                     )
                     LazyRow(
@@ -625,7 +640,7 @@ fun HomeScreen(
                                         overflow = TextOverflow.Ellipsis
                                     )
                                     Text(
-                                        text = "Треков: ${pl.trackCount}",
+                                        text = s.tracksCountShort(pl.trackCount),
                                         style = MaterialTheme.typography.bodySmall,
                                         color = palette.textSecondary
                                     )
@@ -708,7 +723,7 @@ private fun SectionHeader(
             color = palette.textPrimary
         )
         Text(
-            text = "Все",
+            text = VerdantStringsCurrent.actionSeeAll,
             style = MaterialTheme.typography.labelLarge,
             color = palette.accent,
             modifier = Modifier

@@ -216,8 +216,8 @@ class SafMusicScanner(private val context: Context) {
             trackNumber = retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_CD_TRACK_NUMBER)
                 ?.substringBefore('/')?.trim()?.toIntOrNull() ?: 0
             artworkBytes = retriever.embeddedPicture
-        } catch (_: Exception) {
-            // Keep graceful filename fallbacks if retriever fails on an unusual codec.
+        } catch (_: Throwable) {
+            // Keep graceful filename fallbacks if retriever fails or hits memory limits.
         }
 
         val stableKey = sha256("${file.displayName.lowercase(Locale.ROOT)}|${file.sizeBytes}|$durationMs")
@@ -250,6 +250,7 @@ class SafMusicScanner(private val context: Context) {
         artist: String,
         trackKey: String
     ): String? {
+        if (bytes.isEmpty() || bytes.size > 8 * 1024 * 1024) return null
         return try {
             artworkDir.mkdirs()
             val cacheKey = if (album != "Неизвестный альбом" && artist != "Неизвестный исполнитель") {
@@ -263,19 +264,26 @@ class SafMusicScanner(private val context: Context) {
             }
             val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
             BitmapFactory.decodeByteArray(bytes, 0, bytes.size, bounds)
-            val maxDim = 640
+            if (bounds.outWidth <= 0 || bounds.outHeight <= 0) return null
+            val maxDim = 512
             var sampleSize = 1
             while (bounds.outWidth / sampleSize > maxDim || bounds.outHeight / sampleSize > maxDim) {
                 sampleSize *= 2
             }
-            val decodeOpts = BitmapFactory.Options().apply { inSampleSize = sampleSize }
-            val bitmap = BitmapFactory.decodeByteArray(bytes, 0, bytes.size, decodeOpts) ?: return null
-            FileOutputStream(file).use { out ->
-                bitmap.compress(Bitmap.CompressFormat.JPEG, 88, out)
+            val decodeOpts = BitmapFactory.Options().apply {
+                inSampleSize = sampleSize
+                inPreferredConfig = Bitmap.Config.RGB_565
             }
-            bitmap.recycle()
+            val bitmap = BitmapFactory.decodeByteArray(bytes, 0, bytes.size, decodeOpts) ?: return null
+            try {
+                FileOutputStream(file).use { out ->
+                    bitmap.compress(Bitmap.CompressFormat.JPEG, 84, out)
+                }
+            } finally {
+                bitmap.recycle()
+            }
             file.absolutePath
-        } catch (_: Exception) {
+        } catch (_: Throwable) {
             null
         }
     }

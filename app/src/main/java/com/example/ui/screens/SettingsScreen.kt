@@ -78,6 +78,10 @@ import com.example.data.model.FolderAccessStatus
 import com.example.data.model.RepeatMode
 import com.example.data.model.ScanState
 import com.example.data.model.formatFileSize
+import com.example.i18n.AppLanguage
+import com.example.i18n.VerdantStringsCurrent
+import com.example.i18n.presetThemeName
+import com.example.i18n.resolveAppLanguage
 import com.example.ui.components.VerdantBrandMark
 import com.example.ui.theme.VerdantPresets
 import com.example.ui.theme.VerdantThemeConfig
@@ -110,13 +114,16 @@ fun SettingsScreen(
     onToggleNormalization: (Boolean) -> Unit,
     onClearCache: () -> Unit,
     onResetSettings: () -> Unit,
+    onSelectLanguage: (AppLanguage) -> Unit = {},
     bottomPadding: PaddingValues,
     modifier: Modifier = Modifier
 ) {
     val context = LocalContext.current
     val palette = VerdantThemeTokens.palette
+    val s = VerdantStringsCurrent
     var showResetConfirm by remember { mutableStateOf(false) }
     var showAboutDialog by remember { mutableStateOf(false) }
+    var showLanguageDialog by remember { mutableStateOf(false) }
 
     val allThemes = remember(customThemes) { VerdantPresets.all + customThemes }
 
@@ -131,7 +138,7 @@ fun SettingsScreen(
     ) {
         item {
             Text(
-                text = "Настройки",
+                text = s.settingsTitle,
                 style = MaterialTheme.typography.displayMedium,
                 color = palette.textPrimary,
                 modifier = Modifier
@@ -143,16 +150,16 @@ fun SettingsScreen(
 
         // 1. Music Folder Section
         item {
-            SettingsGroupCard(title = "Музыкальная библиотека") {
+            SettingsGroupCard(title = s.sectionLibrary) {
                 val statusColor = when (folderAccessStatus) {
                     FolderAccessStatus.ACCESSIBLE -> palette.accent
                     FolderAccessStatus.LOST -> MaterialTheme.colorScheme.error
                     FolderAccessStatus.NONE -> palette.textSecondary
                 }
                 val statusText = when (folderAccessStatus) {
-                    FolderAccessStatus.ACCESSIBLE -> "Доступ активен"
-                    FolderAccessStatus.LOST -> "Доступ утерян"
-                    FolderAccessStatus.NONE -> "Не выбрана"
+                    FolderAccessStatus.ACCESSIBLE -> s.folderStatusOk
+                    FolderAccessStatus.LOST -> s.folderStatusLost
+                    FolderAccessStatus.NONE -> s.folderStatusNone
                 }
 
                 Column(
@@ -168,14 +175,14 @@ fun SettingsScreen(
                     ) {
                         Column(modifier = Modifier.weight(1f)) {
                             Text(
-                                text = settings.musicFolderName ?: "Папка не выбрана",
+                                text = settings.musicFolderName ?: s.folderNotSelected,
                                 style = MaterialTheme.typography.titleMedium,
                                 color = palette.textPrimary,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis
                             )
                             Text(
-                                text = settings.musicFolderDisplayPath ?: "Выберите одну папку с MP3/FLAC файлами",
+                                text = settings.musicFolderDisplayPath ?: s.folderPickHint,
                                 style = MaterialTheme.typography.bodySmall,
                                 color = palette.textSecondary,
                                 maxLines = 1,
@@ -197,7 +204,7 @@ fun SettingsScreen(
                     }
 
                     Text(
-                        text = "Треков в библиотеке: $trackCount",
+                        text = s.tracksInLibrary(trackCount),
                         style = MaterialTheme.typography.bodySmall,
                         color = palette.textSecondary
                     )
@@ -219,7 +226,7 @@ fun SettingsScreen(
                         ) {
                             Icon(Icons.Rounded.FolderOpen, contentDescription = null, modifier = Modifier.size(18.dp))
                             Spacer(modifier = Modifier.width(6.dp))
-                            Text("Сменить")
+                            Text(s.actionChange)
                         }
                         OutlinedButton(
                             onClick = onRescanMusic,
@@ -240,7 +247,7 @@ fun SettingsScreen(
                             }
                             Spacer(modifier = Modifier.width(6.dp))
                             Text(
-                                text = if (scanState.isScanning) "${scanState.scannedCount}" else "Обновить",
+                                text = if (scanState.isScanning) "${scanState.scannedCount}" else s.actionUpdate,
                                 color = palette.textPrimary
                             )
                         }
@@ -251,7 +258,7 @@ fun SettingsScreen(
 
         // 2. Appearance Section
         item {
-            SettingsGroupCard(title = "Внешний вид") {
+            SettingsGroupCard(title = s.sectionAppearance) {
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -266,12 +273,12 @@ fun SettingsScreen(
                     )
                     Column(modifier = Modifier.weight(1f)) {
                         Text(
-                            text = "Выбор темы и иконки",
+                            text = s.themeAndIconTitle,
                             style = MaterialTheme.typography.titleMedium,
                             color = palette.textPrimary
                         )
                         Text(
-                            text = "Иконка на рабочем столе автоматически подстраивается под тему",
+                            text = s.themeAndIconDesc,
                             style = MaterialTheme.typography.bodySmall,
                             color = palette.textSecondary
                         )
@@ -284,6 +291,7 @@ fun SettingsScreen(
                     items(allThemes, key = { it.id }) { theme ->
                         ThemePresetChip(
                             theme = theme,
+                            displayName = presetThemeName(theme.id, theme.name, s),
                             selected = theme.id == settings.activeThemeId,
                             onClick = { onSelectTheme(theme.id) }
                         )
@@ -293,32 +301,32 @@ fun SettingsScreen(
                 Spacer(modifier = Modifier.height(6.dp))
                 SettingsRowItem(
                     icon = Icons.Rounded.Palette,
-                    title = "Студия тем",
-                    subtitle = "Собственные цвета, градиенты и пресеты",
+                    title = s.themeStudioTitle,
+                    subtitle = s.themeStudioDesc,
                     onClick = onOpenThemeStudio,
                     modifier = Modifier.testTag("settings_open_theme_studio")
                 )
                 HorizontalDivider(color = palette.divider, modifier = Modifier.padding(horizontal = 16.dp))
                 SettingsSwitchItem(
                     icon = Icons.Rounded.AutoAwesome,
-                    title = "Анимации интерфейса",
-                    subtitle = "Плавное вращение винила и переходы",
+                    title = s.uiAnimationsTitle,
+                    subtitle = s.uiAnimationsDesc,
                     checked = settings.animationsEnabled,
                     onCheckedChange = onToggleAnimations
                 )
                 HorizontalDivider(color = palette.divider, modifier = Modifier.padding(horizontal = 16.dp))
                 SettingsSwitchItem(
                     icon = Icons.Rounded.AutoAwesome,
-                    title = "Анимация при запуске",
-                    subtitle = "Плавное появление и исчезновение иконки",
+                    title = s.launchAnimTitle,
+                    subtitle = s.launchAnimDesc,
                     checked = settings.launchAnimationEnabled,
                     onCheckedChange = onToggleLaunchAnimation
                 )
                 HorizontalDivider(color = palette.divider, modifier = Modifier.padding(horizontal = 16.dp))
                 SettingsSwitchItem(
                     icon = Icons.Rounded.GraphicEq,
-                    title = "Свечение от обложки",
-                    subtitle = "Динамический градиент фона в плеере",
+                    title = s.artworkGlowTitle,
+                    subtitle = s.artworkGlowDesc,
                     checked = settings.artworkGlowEnabled,
                     onCheckedChange = onToggleArtworkGlow
                 )
@@ -327,11 +335,11 @@ fun SettingsScreen(
 
         // 3. Playback Section
         item {
-            SettingsGroupCard(title = "Воспроизведение") {
+            SettingsGroupCard(title = s.sectionPlayback) {
                 SettingsSwitchItem(
                     icon = Icons.Rounded.GraphicEq,
-                    title = "Воспроизведение без пауз",
-                    subtitle = "Непрерывный переход между треками",
+                    title = s.gaplessTitle,
+                    subtitle = s.gaplessDesc,
                     checked = settings.gaplessPlayback,
                     onCheckedChange = onToggleGapless
                 )
@@ -345,9 +353,9 @@ fun SettingsScreen(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.SpaceBetween
                     ) {
-                        Text("Плавное появление (кроссфейд)", style = MaterialTheme.typography.titleMedium, color = palette.textPrimary)
+                        Text(s.crossfadeTitle, style = MaterialTheme.typography.titleMedium, color = palette.textPrimary)
                         Text(
-                            text = if (settings.crossfadeSeconds == 0) "Выкл" else "${settings.crossfadeSeconds} с",
+                            text = if (settings.crossfadeSeconds == 0) s.off else s.secondsShort(settings.crossfadeSeconds),
                             style = MaterialTheme.typography.labelLarge,
                             color = palette.accent
                         )
@@ -367,37 +375,37 @@ fun SettingsScreen(
                 HorizontalDivider(color = palette.divider, modifier = Modifier.padding(horizontal = 16.dp))
                 SettingsRowItem(
                     icon = Icons.Rounded.Refresh,
-                    title = "Повтор по умолчанию",
+                    title = s.repeatDefaultTitle,
                     subtitle = when (settings.repeatMode) {
-                        RepeatMode.OFF -> "Выключен"
-                        RepeatMode.ALL -> "Вся очередь"
-                        RepeatMode.ONE -> "Текущий трек"
+                        RepeatMode.OFF -> s.repeatOff
+                        RepeatMode.ALL -> s.repeatAll
+                        RepeatMode.ONE -> s.repeatOne
                     },
                     onClick = onCycleRepeatDefault
                 )
                 HorizontalDivider(color = palette.divider, modifier = Modifier.padding(horizontal = 16.dp))
                 SettingsSwitchItem(
                     icon = Icons.Rounded.SurroundSound,
-                    title = "Перемешивание",
-                    subtitle = "Случайный порядок воспроизведения",
+                    title = s.shuffleTitle,
+                    subtitle = s.shuffleDesc,
                     checked = settings.shuffleEnabled,
                     onCheckedChange = { onToggleShuffleDefault() }
                 )
                 HorizontalDivider(color = palette.divider, modifier = Modifier.padding(horizontal = 16.dp))
                 SettingsSwitchItem(
                     icon = Icons.Rounded.Headphones,
-                    title = "Учёт аудиофокуса",
-                    subtitle = "Пауза при звонках и других приложениях",
+                    title = s.audioFocusTitle,
+                    subtitle = s.audioFocusDesc,
                     checked = settings.audioFocusEnabled,
                     onCheckedChange = onToggleAudioFocus
                 )
                 HorizontalDivider(color = palette.divider, modifier = Modifier.padding(horizontal = 16.dp))
                 SettingsRowItem(
                     icon = Icons.Rounded.Bedtime,
-                    title = "Таймер сна",
+                    title = s.sleepTimerTitle,
                     subtitle = if (sleepTimerRemainingSec != null) {
-                        String.format("Активен: %02d:%02d", sleepTimerRemainingSec / 60, sleepTimerRemainingSec % 60)
-                    } else "Выключен",
+                        s.sleepActive(String.format("%02d:%02d", sleepTimerRemainingSec / 60, sleepTimerRemainingSec % 60))
+                    } else s.repeatOff,
                     onClick = onOpenSleepTimer
                 )
             }
@@ -405,26 +413,26 @@ fun SettingsScreen(
 
         // 4. Audio Section
         item {
-            SettingsGroupCard(title = "Звук") {
+            SettingsGroupCard(title = s.sectionAudio) {
                 SettingsRowItem(
                     icon = Icons.Rounded.Equalizer,
-                    title = "Эквалайзер",
-                    subtitle = "5-полосный встроенный и системный",
+                    title = s.equalizerTitle,
+                    subtitle = s.equalizerDesc,
                     onClick = onOpenEqualizer,
                     modifier = Modifier.testTag("settings_equalizer_btn")
                 )
                 HorizontalDivider(color = palette.divider, modifier = Modifier.padding(horizontal = 16.dp))
                 SettingsRowItem(
                     icon = Icons.Rounded.Headphones,
-                    title = "Вывод звука",
+                    title = s.audioOutputTitle,
                     subtitle = audioOutputLabel,
                     onClick = {}
                 )
                 HorizontalDivider(color = palette.divider, modifier = Modifier.padding(horizontal = 16.dp))
                 SettingsSwitchItem(
                     icon = Icons.Rounded.SurroundSound,
-                    title = "Усиление громкости",
-                    subtitle = "Повышение уровня тихих записей",
+                    title = s.loudnessTitle,
+                    subtitle = s.loudnessDesc,
                     checked = settings.loudnessNormalizationEnabled,
                     onCheckedChange = onToggleNormalization
                 )
@@ -433,32 +441,38 @@ fun SettingsScreen(
 
         // 5. General Section
         item {
-            SettingsGroupCard(title = "Общее") {
+            val currentLangSubtitle = if (settings.appLanguage == AppLanguage.SYSTEM) {
+                "${s.languageSystemOption} (${resolveAppLanguage(AppLanguage.SYSTEM).nativeName})"
+            } else {
+                settings.appLanguage.nativeName
+            }
+            SettingsGroupCard(title = s.sectionGeneral) {
                 SettingsRowItem(
                     icon = Icons.Rounded.Language,
-                    title = "Язык приложения",
-                    subtitle = "Русский",
-                    onClick = {}
+                    title = s.languageTitle,
+                    subtitle = currentLangSubtitle,
+                    onClick = { showLanguageDialog = true },
+                    modifier = Modifier.testTag("settings_language_btn")
                 )
                 HorizontalDivider(color = palette.divider, modifier = Modifier.padding(horizontal = 16.dp))
                 SettingsRowItem(
                     icon = Icons.Rounded.CleaningServices,
-                    title = "Очистить кэш обложек",
-                    subtitle = "Занято: ${formatFileSize(cacheSizeBytes)}",
+                    title = s.clearCacheTitle,
+                    subtitle = s.cacheUsed(formatFileSize(cacheSizeBytes, s.mbUnit, s.gbUnit)),
                     onClick = onClearCache
                 )
                 HorizontalDivider(color = palette.divider, modifier = Modifier.padding(horizontal = 16.dp))
                 SettingsRowItem(
                     icon = Icons.Rounded.RestartAlt,
-                    title = "Сбросить настройки",
-                    subtitle = "Темы и параметры (папка и плейлисты сохранятся)",
+                    title = s.resetSettingsTitle,
+                    subtitle = s.resetSettingsDesc,
                     onClick = { showResetConfirm = true }
                 )
                 HorizontalDivider(color = palette.divider, modifier = Modifier.padding(horizontal = 16.dp))
                 SettingsRowItem(
                     icon = Icons.Rounded.Info,
-                    title = "О приложении",
-                    subtitle = "VERDANT 1.0 · Офлайн и приватно",
+                    title = s.aboutTitle,
+                    subtitle = s.aboutSubtitle,
                     onClick = { showAboutDialog = true }
                 )
             }
@@ -508,7 +522,7 @@ fun SettingsScreen(
                             }.onFailure {
                                 Toast.makeText(
                                     context,
-                                    "Не удалось открыть Telegram (t.me/Xinyora)",
+                                    s.creatorTelegramError,
                                     Toast.LENGTH_SHORT
                                 ).show()
                             }
@@ -556,7 +570,7 @@ fun SettingsScreen(
                             verticalArrangement = Arrangement.spacedBy(2.dp)
                         ) {
                             Text(
-                                text = "Телеграм создателя",
+                                text = s.creatorTelegramTitle,
                                 style = MaterialTheme.typography.titleMedium.copy(
                                     fontWeight = FontWeight.Bold,
                                     letterSpacing = 0.2.sp
@@ -566,7 +580,7 @@ fun SettingsScreen(
                                 overflow = TextOverflow.Ellipsis
                             )
                             Text(
-                                text = "@Xinyora · связь и обновления",
+                                text = s.creatorTelegramSubtitle,
                                 style = MaterialTheme.typography.bodySmall.copy(
                                     fontWeight = FontWeight.Medium
                                 ),
@@ -586,7 +600,7 @@ fun SettingsScreen(
                         ) {
                             Icon(
                                 imageVector = Icons.AutoMirrored.Rounded.OpenInNew,
-                                contentDescription = "Открыть Telegram",
+                                contentDescription = s.creatorTelegramTitle,
                                 tint = tgLight,
                                 modifier = Modifier.size(17.dp)
                             )
@@ -601,10 +615,10 @@ fun SettingsScreen(
         AlertDialog(
             onDismissRequest = { showResetConfirm = false },
             containerColor = palette.elevatedSurface,
-            title = { Text("Сбросить настройки?", color = palette.textPrimary) },
+            title = { Text(s.resetConfirmTitle, color = palette.textPrimary) },
             text = {
                 Text(
-                    "Темы и параметры воспроизведения будут возвращены к значениям по умолчанию. Плейлисты, избранное и выбранная папка сохранятся.",
+                    s.resetConfirmBody,
                     color = palette.textSecondary
                 )
             },
@@ -615,11 +629,69 @@ fun SettingsScreen(
                         onResetSettings()
                     },
                     colors = ButtonDefaults.buttonColors(containerColor = palette.accent, contentColor = palette.onAccent)
-                ) { Text("Сбросить") }
+                ) { Text(s.reset) }
             },
             dismissButton = {
                 TextButton(onClick = { showResetConfirm = false }) {
-                    Text("Отмена", color = palette.textSecondary)
+                    Text(s.cancel, color = palette.textSecondary)
+                }
+            }
+        )
+    }
+
+    if (showLanguageDialog) {
+        AlertDialog(
+            onDismissRequest = { showLanguageDialog = false },
+            containerColor = palette.elevatedSurface,
+            icon = {
+                Icon(Icons.Rounded.Language, contentDescription = null, tint = palette.accent)
+            },
+            title = { Text(s.languageDialogTitle, color = palette.textPrimary) },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    AppLanguage.entries.forEach { lang ->
+                        val selected = lang == settings.appLanguage
+                        val label = if (lang == AppLanguage.SYSTEM) {
+                            "${s.languageSystemOption} (${resolveAppLanguage(AppLanguage.SYSTEM).nativeName})"
+                        } else {
+                            lang.nativeName
+                        }
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clip(RoundedCornerShape(12.dp))
+                                .background(if (selected) palette.accent.copy(alpha = 0.14f) else Color.Transparent)
+                                .clickable {
+                                    onSelectLanguage(lang)
+                                    showLanguageDialog = false
+                                }
+                                .padding(horizontal = 14.dp, vertical = 12.dp)
+                                .testTag("lang_option_${lang.code}"),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.SpaceBetween
+                        ) {
+                            Text(
+                                text = label,
+                                style = MaterialTheme.typography.titleMedium.copy(
+                                    fontWeight = if (selected) FontWeight.Bold else FontWeight.Normal
+                                ),
+                                color = if (selected) palette.accent else palette.textPrimary
+                            )
+                            if (selected) {
+                                Icon(
+                                    imageVector = Icons.Rounded.Check,
+                                    contentDescription = null,
+                                    tint = palette.accent,
+                                    modifier = Modifier.size(20.dp)
+                                )
+                            }
+                        }
+                    }
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = { showLanguageDialog = false }) {
+                    Text(s.close, color = palette.textSecondary)
                 }
             }
         )
@@ -632,13 +704,13 @@ fun SettingsScreen(
             title = { Text("VERDANT", color = palette.accent, style = MaterialTheme.typography.headlineMedium) },
             text = {
                 Text(
-                    "Версия 1.0\n\nПриватный офлайн-музыкальный плеер для локальных MP3, FLAC, M4A, WAV и OGG файлов.\n\n• Работает без интернета\n• Без рекламы и трекинга\n• Доступ только к одной выбранной папке",
+                    s.aboutBody,
                     color = palette.textPrimary
                 )
             },
             confirmButton = {
                 TextButton(onClick = { showAboutDialog = false }) {
-                    Text("Готово", color = palette.accent)
+                    Text(s.done, color = palette.accent)
                 }
             }
         )
@@ -648,6 +720,7 @@ fun SettingsScreen(
 @Composable
 private fun ThemePresetChip(
     theme: VerdantThemeConfig,
+    displayName: String,
     selected: Boolean,
     onClick: () -> Unit
 ) {
@@ -712,7 +785,7 @@ private fun ThemePresetChip(
             }
         }
         Text(
-            text = theme.name,
+            text = displayName,
             style = MaterialTheme.typography.labelMedium,
             color = if (selected) palette.accent else Color.White,
             maxLines = 1,

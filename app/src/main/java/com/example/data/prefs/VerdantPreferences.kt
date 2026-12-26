@@ -11,6 +11,7 @@ import androidx.datastore.preferences.preferencesDataStore
 import com.example.data.model.AppSettings
 import com.example.data.model.RepeatMode
 import com.example.data.model.SortOrder
+import com.example.i18n.AppLanguage
 import com.example.ui.theme.VerdantPresets
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
@@ -37,6 +38,7 @@ class VerdantPreferences(private val context: Context) {
         val SORT_ORDER = stringPreferencesKey("sort_order")
         val EQ_ENABLED = booleanPreferencesKey("eq_enabled")
         val EQ_BAND_LEVELS_JSON = stringPreferencesKey("eq_band_levels_json")
+        val APP_LANGUAGE = stringPreferencesKey("app_language")
     }
 
     val settingsFlow: Flow<AppSettings> = context.verdantDataStore.data.map { prefs ->
@@ -61,7 +63,8 @@ class VerdantPreferences(private val context: Context) {
                 runCatching { SortOrder.valueOf(it) }.getOrNull()
             } ?: SortOrder.TITLE,
             eqEnabled = prefs[Keys.EQ_ENABLED] ?: false,
-            eqBandLevelsJson = prefs[Keys.EQ_BAND_LEVELS_JSON] ?: ""
+            eqBandLevelsJson = prefs[Keys.EQ_BAND_LEVELS_JSON] ?: "",
+            appLanguage = AppLanguage.fromCode(prefs[Keys.APP_LANGUAGE])
         )
     }
 
@@ -145,11 +148,25 @@ class VerdantPreferences(private val context: Context) {
         }
     }
 
+    suspend fun setAppLanguage(language: AppLanguage) {
+        context.getSharedPreferences("device", Context.MODE_PRIVATE)
+            .edit()
+            .putString("app_language", language.code)
+            .apply()
+        context.verdantDataStore.edit { it[Keys.APP_LANGUAGE] = language.code }
+    }
+
+    fun getAppLanguageSync(): AppLanguage {
+        val sp = context.getSharedPreferences("device", Context.MODE_PRIVATE)
+        return AppLanguage.fromCode(sp.getString("app_language", AppLanguage.SYSTEM.code))
+    }
+
     suspend fun resetSettingsKeepingFolder() {
         context.getSharedPreferences("device", Context.MODE_PRIVATE)
             .edit()
             .putBoolean("anim_enabled", true)
             .putBoolean("launch_anim_enabled", true)
+            .putString("app_language", AppLanguage.SYSTEM.code)
             .apply()
         context.verdantDataStore.edit { prefs ->
             val uri = prefs[Keys.MUSIC_FOLDER_URI]

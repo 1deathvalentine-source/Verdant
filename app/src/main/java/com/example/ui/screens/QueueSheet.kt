@@ -53,6 +53,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.zIndex
 import com.example.data.model.Track
+import com.example.i18n.VerdantStringsCurrent
 import com.example.ui.components.ArtworkImage
 import com.example.ui.theme.VerdantThemeTokens
 
@@ -68,6 +69,7 @@ fun QueueBottomSheet(
     onDismiss: () -> Unit
 ) {
     val palette = VerdantThemeTokens.palette
+    val s = VerdantStringsCurrent
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     val itemHeightPx = with(LocalDensity.current) { 68.dp.toPx() }
 
@@ -94,12 +96,12 @@ fun QueueBottomSheet(
             ) {
                 Column {
                     Text(
-                        text = "Очередь воспроизведения",
+                        text = s.queueTitle,
                         style = MaterialTheme.typography.headlineMedium,
                         color = palette.textPrimary
                     )
                     Text(
-                        text = "Треков: ${queue.size} · удерживайте ≡ для сортировки",
+                        text = s.queueSubtitle(queue.size),
                         style = MaterialTheme.typography.bodySmall,
                         color = palette.textSecondary
                     )
@@ -116,7 +118,7 @@ fun QueueBottomSheet(
                             modifier = Modifier.size(18.dp)
                         )
                         Spacer(modifier = Modifier.width(6.dp))
-                        Text("Очистить", color = palette.accent)
+                        Text(s.queueClear, color = palette.accent)
                     }
                 }
             }
@@ -137,9 +139,9 @@ fun QueueBottomSheet(
                         tint = palette.textSecondary.copy(alpha = 0.5f),
                         modifier = Modifier.size(48.dp)
                     )
-                    Text("Очередь пуста", style = MaterialTheme.typography.titleMedium, color = palette.textPrimary)
+                    Text(s.queueEmptyTitle, style = MaterialTheme.typography.titleMedium, color = palette.textPrimary)
                     Text(
-                        "Выберите трек, альбом или плейлист",
+                        s.queueEmptySubtitle,
                         style = MaterialTheme.typography.bodySmall,
                         color = palette.textSecondary
                     )
@@ -219,7 +221,7 @@ fun QueueBottomSheet(
                             ) {
                                 Icon(
                                     imageVector = Icons.Rounded.DragHandle,
-                                    contentDescription = "Перетащить",
+                                    contentDescription = s.cdDragHandle,
                                     tint = if (isDragging) palette.accent else palette.textSecondary.copy(alpha = 0.65f),
                                     modifier = Modifier.size(22.dp)
                                 )
@@ -267,7 +269,7 @@ fun QueueBottomSheet(
                             IconButton(onClick = { onRemoveItem(index) }) {
                                 Icon(
                                     imageVector = Icons.Rounded.Close,
-                                    contentDescription = "Удалить из очереди",
+                                    contentDescription = s.cdRemoveFromQueue,
                                     tint = palette.textSecondary.copy(alpha = 0.7f),
                                     modifier = Modifier.size(20.dp)
                                 )

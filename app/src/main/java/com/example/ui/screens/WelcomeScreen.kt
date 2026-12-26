@@ -21,7 +21,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.CreateNewFolder
 import androidx.compose.material.icons.rounded.FolderOpen
-import androidx.compose.material.icons.rounded.Lock
+import androidx.compose.material.icons.rounded.MusicNote
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
@@ -40,6 +40,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalInspectionMode
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
@@ -47,9 +48,12 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import coil.compose.AsyncImage
+import coil.request.ImageRequest
+import coil.size.Precision
 import com.example.R
 import com.example.data.model.FolderAccessStatus
 import com.example.data.model.ScanState
+import com.example.i18n.VerdantStringsCurrent
 import com.example.ui.components.CreateFolderInstructionsDialog
 import com.example.ui.components.VerdantBrandMark
 import com.example.ui.theme.VerdantThemeTokens
@@ -62,11 +66,22 @@ fun WelcomeScreen(
     modifier: Modifier = Modifier
 ) {
     val palette = VerdantThemeTokens.palette
+    val s = VerdantStringsCurrent
     var showCreateInstructions by remember { mutableStateOf(false) }
 
+    val context = LocalContext.current
     val previewPainter = if (LocalInspectionMode.current) {
         painterResource(R.drawable.img_welcome_hero_1798174865783)
     } else null
+    val heroImageRequest = remember(context) {
+        ImageRequest.Builder(context)
+            .data(R.drawable.img_welcome_hero_1798174865783)
+            .size(960, 720)
+            .precision(Precision.INEXACT)
+            .allowRgb565(true)
+            .crossfade(false)
+            .build()
+    }
 
     Box(
         modifier = modifier
@@ -75,7 +90,7 @@ fun WelcomeScreen(
     ) {
         // Editorial dark vinyl turntable hero image filling upper canvas
         AsyncImage(
-            model = R.drawable.img_welcome_hero_1798174865783,
+            model = heroImageRequest,
             contentDescription = null,
             placeholder = previewPainter,
             error = previewPainter,
@@ -152,9 +167,9 @@ fun WelcomeScreen(
                 verticalArrangement = Arrangement.spacedBy(14.dp)
             ) {
                 val badgeText = if (folderAccessStatus == FolderAccessStatus.LOST) {
-                    "ДОСТУП К ПАПКЕ УТЕРЯН"
+                    s.welcomeBadgeLost
                 } else {
-                    "ОФЛАЙН · БЕЗ РЕКЛАМЫ · ПРИВАТНО"
+                    s.welcomeBadge
                 }
 
                 Box(
@@ -191,9 +206,9 @@ fun WelcomeScreen(
 
                 Text(
                     text = if (folderAccessStatus == FolderAccessStatus.LOST) {
-                        "Восстановите доступ\nк вашей музыке"
+                        s.welcomeTitleLost
                     } else {
-                        "Чистый звук\nна ваших условиях"
+                        s.welcomeTitle
                     },
                     style = MaterialTheme.typography.displayLarge,
                     color = palette.textPrimary
@@ -201,9 +216,9 @@ fun WelcomeScreen(
 
                 Text(
                     text = if (folderAccessStatus == FolderAccessStatus.LOST) {
-                        "Выбранная ранее папка недоступна или разрешение было отозвано. Укажите её снова или выберите другую папку — плейлисты и темы сохранятся."
+                        s.welcomeDescLost
                     } else {
-                        "VERDANT сканирует только одну выбранную вами папку. Никакого доступа ко всему хранилищу, интернета и подписок."
+                        s.welcomeDesc
                     },
                     style = MaterialTheme.typography.bodyLarge,
                     color = palette.textSecondary
@@ -225,7 +240,7 @@ fun WelcomeScreen(
                             color = palette.accent
                         )
                         Text(
-                            text = "Сканирование папки… (${scanState.scannedCount})",
+                            text = s.scanningFolder(scanState.scannedCount),
                             style = MaterialTheme.typography.bodyMedium,
                             color = palette.textPrimary
                         )
@@ -255,9 +270,9 @@ fun WelcomeScreen(
                     Spacer(modifier = Modifier.width(10.dp))
                     Text(
                         text = if (folderAccessStatus == FolderAccessStatus.LOST) {
-                            "Выбрать папку заново"
+                            s.welcomeChooseFolderAgain
                         } else {
-                            "Выбрать существующую папку"
+                            s.welcomeChooseFolder
                         },
                         style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold)
                     )
@@ -282,7 +297,7 @@ fun WelcomeScreen(
                     )
                     Spacer(modifier = Modifier.width(10.dp))
                     Text(
-                        text = "Создать папку для музыки",
+                        text = s.welcomeCreateFolder,
                         style = MaterialTheme.typography.labelLarge
                     )
                 }
@@ -295,14 +310,14 @@ fun WelcomeScreen(
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Icon(
-                        imageVector = Icons.Rounded.Lock,
+                        imageVector = Icons.Rounded.MusicNote,
                         contentDescription = null,
                         tint = palette.textSecondary.copy(alpha = 0.65f),
                         modifier = Modifier.size(14.dp)
                     )
                     Spacer(modifier = Modifier.width(6.dp))
                     Text(
-                        text = "Android Storage Access Framework · локальный доступ",
+                        text = s.welcomeBottomNote,
                         style = MaterialTheme.typography.bodySmall,
                         color = palette.textSecondary.copy(alpha = 0.65f)
                     )

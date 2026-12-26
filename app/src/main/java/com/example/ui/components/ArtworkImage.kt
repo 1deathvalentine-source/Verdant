@@ -23,6 +23,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import coil.compose.AsyncImage
 import coil.request.ImageRequest
+import coil.size.Precision
 import com.example.ui.theme.VerdantThemeTokens
 import java.io.File
 
@@ -36,19 +37,22 @@ fun ArtworkImage(
     contentDescription: String?,
     modifier: Modifier = Modifier,
     shape: Shape = RoundedCornerShape(14.dp),
-    showVinylFallback: Boolean = false
+    showVinylFallback: Boolean = false,
+    decodeSizePx: Int = 256
 ) {
     val palette = VerdantThemeTokens.palette
     val context = LocalContext.current
-    val hasPath = !artworkPath.isNullOrBlank()
+    val validPath = artworkPath?.takeIf { it.isNotBlank() }
 
-    val request = remember(artworkPath, context) {
-        if (!hasPath) null
-        else {
+    val request = remember(validPath, context, decodeSizePx) {
+        validPath?.let { path ->
             ImageRequest.Builder(context)
-                .data(File(artworkPath!!))
-                .memoryCacheKey(artworkPath)
-                .diskCacheKey(artworkPath)
+                .data(File(path))
+                .size(decodeSizePx)
+                .precision(Precision.INEXACT)
+                .allowRgb565(true)
+                .memoryCacheKey("${path}@$decodeSizePx")
+                .diskCacheKey(path)
                 .crossfade(false)
                 .build()
         }

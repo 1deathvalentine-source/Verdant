@@ -64,7 +64,9 @@ import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
@@ -96,6 +98,9 @@ import com.example.data.model.Artist
 import com.example.data.model.FolderAccessStatus
 import com.example.data.model.PlaylistSummary
 import com.example.data.model.Track
+import com.example.i18n.LocalVerdantStrings
+import com.example.i18n.VerdantStrings
+import com.example.i18n.VerdantStringsCurrent
 import com.example.ui.VerdantViewModel
 import com.example.ui.components.AddToPlaylistDialog
 import com.example.ui.components.EqualizerBottomSheet
@@ -117,13 +122,18 @@ import com.example.ui.theme.VerdantTheme
 import com.example.ui.theme.VerdantThemeTokens
 
 private enum class TopNavTab(
-    val label: String,
     val selectedIcon: ImageVector,
     val unselectedIcon: ImageVector
 ) {
-    HOME("Главная", Icons.Rounded.Home, Icons.Outlined.Home),
-    LIBRARY("Медиатека", Icons.Rounded.LibraryMusic, Icons.Outlined.LibraryMusic),
-    SETTINGS("Настройки", Icons.Rounded.Settings, Icons.Outlined.Settings)
+    HOME(Icons.Rounded.Home, Icons.Outlined.Home),
+    LIBRARY(Icons.Rounded.LibraryMusic, Icons.Outlined.LibraryMusic),
+    SETTINGS(Icons.Rounded.Settings, Icons.Outlined.Settings);
+
+    fun label(s: VerdantStrings): String = when (this) {
+        HOME -> s.navHome
+        LIBRARY -> s.navLibrary
+        SETTINGS -> s.navSettings
+    }
 }
 
 private sealed interface DetailOverlay {
@@ -177,6 +187,8 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun applyAdaptiveHighRefreshRate() {
+        if (isFinishing || isDestroyed) return
+        if ((application as? VerdantApp)?.container?.isLowEndDevice == true) return
         runCatching {
             val attrs = window.attributes
             val powerManager = getSystemService(PowerManager::class.java)
@@ -230,6 +242,7 @@ private fun VerdantRootApp(viewModel: VerdantViewModel) {
     val ambientArtworkColor by viewModel.artworkAmbientColor.collectAsStateWithLifecycle()
     val cacheSizeBytes by viewModel.cacheSizeBytes.collectAsStateWithLifecycle()
     val audioOutputLabel by viewModel.audioOutputLabel.collectAsStateWithLifecycle()
+    val activeStrings by viewModel.strings.collectAsStateWithLifecycle()
 
     val snackbarHostState = remember { SnackbarHostState() }
 
@@ -243,7 +256,7 @@ private fun VerdantRootApp(viewModel: VerdantViewModel) {
     var entranceTrigger by remember { mutableIntStateOf(1) }
     var showEntranceOverlay by remember { mutableStateOf(viewModel.initialLaunchAnimationEnabled) }
     var isResumeTransition by remember { mutableStateOf(false) }
-    var entranceRevealProgress by remember { mutableFloatStateOf(if (viewModel.initialLaunchAnimationEnabled) 0f else 1f) }
+    val entranceRevealProgress = remember { mutableFloatStateOf(if (viewModel.initialLaunchAnimationEnabled) 0f else 1f) }
     var wentToBackground by remember { mutableStateOf(false) }
 
     val currentAnimationsEnabled by rememberUpdatedState(settings.animationsEnabled)
@@ -261,7 +274,7 @@ private fun VerdantRootApp(viewModel: VerdantViewModel) {
                         wentToBackground = false
                         if (currentAnimationsEnabled && currentLaunchAnimationEnabled) {
                             isResumeTransition = true
-                            entranceRevealProgress = 0f
+                            entranceRevealProgress.floatValue = 0f
                             showEntranceOverlay = true
                             entranceTrigger += 1
                         }
@@ -337,9 +350,12 @@ private fun VerdantRootApp(viewModel: VerdantViewModel) {
 
     VerdantTheme(
         config = activeTheme,
-        animationsEnabled = settings.animationsEnabled
+        animationsEnabled = settings.animationsEnabled,
+        lowEndDevice = viewModel.isLowEndDevice
     ) {
+        CompositionLocalProvider(LocalVerdantStrings provides activeStrings) {
         val palette = VerdantThemeTokens.palette
+        val strings = VerdantStringsCurrent
 
         val openFolderPicker = {
             folderPickerLauncher.launch(null)
@@ -350,21 +366,21 @@ private fun VerdantRootApp(viewModel: VerdantViewModel) {
         // Skip entrance animation instantly if user disabled it
         LaunchedEffect(launchAnimActive) {
             if (!launchAnimActive && showEntranceOverlay) {
-                entranceRevealProgress = 1f
+                entranceRevealProgress.floatValue = 1f
                 showEntranceOverlay = false
             }
         }
 
-        val contentRevealAlpha = if (showEntranceOverlay && launchAnimActive) {
-            (0.20f + (0.80f * entranceRevealProgress)).coerceIn(0f, 1f)
-        } else 1f
+        val applyRevealFade = showEntranceOverlay && launchAnimActive
 
         Box(modifier = Modifier.fillMaxSize().background(palette.background)) {
             Box(
                 modifier = Modifier
                     .fillMaxSize()
                     .graphicsLayer {
-                        alpha = contentRevealAlpha
+                        alpha = if (applyRevealFade) {
+                            (0.20f + (0.80f * entranceRevealProgress.floatValue)).coerceIn(0f, 1f)
+                        } else 1f
                     }
             ) {
                 if (!folderChecked) {
@@ -410,10 +426,10 @@ private fun VerdantRootApp(viewModel: VerdantViewModel) {
                                     icon = {
                                         Icon(
                                             imageVector = if (selected) tab.selectedIcon else tab.unselectedIcon,
-                                            contentDescription = tab.label
+                                            contentDescription = tab.label(strings)
                                         )
                                     },
-                                    label = { Text(tab.label) },
+                                    label = { Text(tab.label(strings)) },
                                     colors = NavigationRailItemDefaults.colors(
                                         selectedIconColor = palette.onAccent,
                                         selectedTextColor = palette.accent,
@@ -474,10 +490,10 @@ private fun VerdantRootApp(viewModel: VerdantViewModel) {
                                                 icon = {
                                                     Icon(
                                                         imageVector = if (selected) tab.selectedIcon else tab.unselectedIcon,
-                                                        contentDescription = tab.label
+                                                        contentDescription = tab.label(strings)
                                                     )
                                                 },
-                                                label = { Text(tab.label, style = MaterialTheme.typography.labelMedium) },
+                                                label = { Text(tab.label(strings), style = MaterialTheme.typography.labelMedium) },
                                                 colors = NavigationBarItemDefaults.colors(
                                                     selectedIconColor = palette.onAccent,
                                                     selectedTextColor = palette.accent,
@@ -592,6 +608,7 @@ private fun VerdantRootApp(viewModel: VerdantViewModel) {
                                                 onToggleNormalization = viewModel::setLoudnessNormalization,
                                                 onClearCache = viewModel::clearArtworkCache,
                                                 onResetSettings = viewModel::resetSettings,
+                                                onSelectLanguage = viewModel::setAppLanguage,
                                                 bottomPadding = bottomOnlyPadding,
                                                 modifier = contentModifier
                                             )
@@ -670,7 +687,7 @@ private fun VerdantRootApp(viewModel: VerdantViewModel) {
                                             val freshArtist = library.artists.find { it.id == currentDetail.artist.id } ?: currentDetail.artist
                                             CollectionDetailScreen(
                                                 title = freshArtist.name,
-                                                subtitle = "Альбомов: ${freshArtist.albumCount}",
+                                                subtitle = strings.detailAlbumsSubtitle(freshArtist.albumCount),
                                                 artworkPath = freshArtist.artworkPath,
                                                 tracks = freshArtist.tracks,
                                                 currentTrackKey = playbackState.currentTrack?.trackKey,
@@ -695,7 +712,7 @@ private fun VerdantRootApp(viewModel: VerdantViewModel) {
                                             }.collectAsStateWithLifecycle(initialValue = emptyList())
                                             CollectionDetailScreen(
                                                 title = pl.name,
-                                                subtitle = "Плейлист",
+                                                subtitle = strings.detailPlaylistSubtitle,
                                                 artworkPath = pl.artworkPath,
                                                 tracks = plTracks,
                                                 currentTrackKey = playbackState.currentTrack?.trackKey,
@@ -843,9 +860,9 @@ private fun VerdantRootApp(viewModel: VerdantViewModel) {
 
         if (showCreatePlaylistDialog) {
             TextInputDialog(
-                title = "Новый плейлист",
-                hint = "Название плейлиста",
-                confirmText = "Создать",
+                title = strings.newPlaylistTitle,
+                hint = strings.playlistNameHint,
+                confirmText = strings.create,
                 onDismiss = { showCreatePlaylistDialog = false },
                 onConfirm = viewModel::createPlaylist
             )
@@ -853,10 +870,10 @@ private fun VerdantRootApp(viewModel: VerdantViewModel) {
 
         renamingPlaylist?.let { pl ->
             TextInputDialog(
-                title = "Переименовать плейлист",
-                hint = "Новое название",
+                title = strings.renamePlaylistTitle,
+                hint = strings.newNameHint,
                 initialValue = pl.name,
-                confirmText = "Сохранить",
+                confirmText = strings.save,
                 onDismiss = { renamingPlaylist = null },
                 onConfirm = { newName -> viewModel.renamePlaylist(pl.id, newName) }
             )
@@ -866,10 +883,10 @@ private fun VerdantRootApp(viewModel: VerdantViewModel) {
             AlertDialog(
                 onDismissRequest = { deletingPlaylist = null },
                 containerColor = palette.elevatedSurface,
-                title = { Text("Удалить плейлист?", color = palette.textPrimary) },
+                title = { Text(strings.deletePlaylistTitle, color = palette.textPrimary) },
                 text = {
                     Text(
-                        "Удалить плейлист «${pl.name}»? Файлы на устройстве затронуты не будут.",
+                        strings.deletePlaylistConfirm(pl.name),
                         color = palette.textSecondary
                     )
                 },
@@ -888,11 +905,11 @@ private fun VerdantRootApp(viewModel: VerdantViewModel) {
                             containerColor = MaterialTheme.colorScheme.error,
                             contentColor = Color.White
                         )
-                    ) { Text("Удалить") }
+                    ) { Text(strings.delete) }
                 },
                 dismissButton = {
                     TextButton(onClick = { deletingPlaylist = null }) {
-                        Text("Отмена", color = palette.textSecondary)
+                        Text(strings.cancel, color = palette.textSecondary)
                     }
                 }
             )
@@ -903,11 +920,12 @@ private fun VerdantRootApp(viewModel: VerdantViewModel) {
                 VerdantEntranceOverlay(
                     triggerKey = entranceTrigger,
                     isResumeTransition = isResumeTransition,
-                    onProgressChange = { entranceRevealProgress = it },
+                    onProgressChange = { entranceRevealProgress.floatValue = it },
                     onFinished = { showEntranceOverlay = false }
                 )
             }
         } // end root Box
+        } // end CompositionLocalProvider
     }
 }
 
@@ -919,11 +937,14 @@ private fun KeepAliveTabSlot(
     content: @Composable () -> Unit
 ) {
     val duration = if (animationsEnabled) 180 else 0
-    val progress by animateFloatAsState(
+    val progressState = animateFloatAsState(
         targetValue = if (isSelected) 1f else 0f,
         animationSpec = tween(durationMillis = duration, easing = FastOutSlowInEasing),
         label = "keepAliveTabProgress"
     )
+    val isHidden by remember(isSelected, progressState) {
+        derivedStateOf { !isSelected && progressState.value <= 0.001f }
+    }
     val slideOffsetPx = with(LocalDensity.current) { 28.dp.toPx() }
 
     Box(
@@ -931,7 +952,7 @@ private fun KeepAliveTabSlot(
             .fillMaxSize()
             .zIndex(if (isSelected) 1f else 0f)
             .layout { measurable, constraints ->
-                if (!isSelected && progress <= 0.001f) {
+                if (isHidden) {
                     layout(0, 0) {}
                 } else {
                     val placeable = measurable.measure(constraints)
@@ -941,8 +962,9 @@ private fun KeepAliveTabSlot(
                 }
             }
             .graphicsLayer {
-                alpha = progress
-                translationX = (if (isSelected) direction else -direction) * slideOffsetPx * (1f - progress)
+                val p = progressState.value
+                alpha = p
+                translationX = (if (isSelected) direction else -direction) * slideOffsetPx * (1f - p)
             }
             .then(if (!isSelected) Modifier.clearAndSetSemantics {} else Modifier)
     ) {

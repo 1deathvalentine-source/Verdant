@@ -1,0 +1,17 @@
+<resources>
+    <string name="app_name">VERDANT</string>
+
+    <!-- Notifications -->
+    <string name="notification_channel_name">VERDANT 再生</string>
+    <string name="notification_channel_desc">再生中のトラックの操作</string>
+
+    <!-- Widgets & accessibility -->
+    <string name="widget_idle_subtitle">タップして音楽を選択</string>
+    <string name="widget_compact_desc">VERDANT · コンパクトプレーヤー (4×1)</string>
+    <string name="widget_large_desc">VERDANT · アートワークと進捗バー付きプレーヤー (4×2)</string>
+    <string name="cd_album_art">アルバムアート</string>
+    <string name="cd_previous">前のトラック</string>
+    <string name="cd_next">次のトラック</string>
+    <string name="cd_play">再生</string>
+    <string name="cd_pause">一時停止</string>
+</resources>

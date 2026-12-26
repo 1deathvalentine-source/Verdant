@@ -14,6 +14,9 @@ import com.example.data.model.ScanState
 import com.example.data.model.SortOrder
 import com.example.data.model.Track
 import com.example.data.scanner.ArtworkPaletteCache
+import com.example.i18n.AppLanguage
+import com.example.i18n.VerdantStrings
+import com.example.i18n.stringsFor
 import com.example.playback.AudioEffectsState
 import com.example.playback.PlaybackProgress
 import com.example.playback.PlaybackUiState
@@ -32,10 +35,12 @@ import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 class VerdantViewModel(private val container: AppContainer) : ViewModel() {
 
@@ -43,10 +48,28 @@ class VerdantViewModel(private val container: AppContainer) : ViewModel() {
     private val playback = container.playbackController
     private val effects = container.audioEffectsManager
 
+    val isLowEndDevice: Boolean = container.isLowEndDevice
     val initialLaunchAnimationEnabled: Boolean = repo.isLaunchAnimationEnabledSync()
+    private val initialLanguage: AppLanguage = repo.getAppLanguageSync()
 
     val settings: StateFlow<AppSettings> = repo.settingsFlow
-        .stateIn(viewModelScope, SharingStarted.Eagerly, AppSettings(launchAnimationEnabled = initialLaunchAnimationEnabled))
+        .stateIn(
+            viewModelScope,
+            SharingStarted.Eagerly,
+            AppSettings(
+                launchAnimationEnabled = initialLaunchAnimationEnabled,
+                appLanguage = initialLanguage
+            )
+        )
+
+    val appLanguage: StateFlow<AppLanguage> = settings
+        .map { it.appLanguage }
+        .distinctUntilChanged()
+        .stateIn(viewModelScope, SharingStarted.Eagerly, initialLanguage)
+
+    val strings: StateFlow<VerdantStrings> = appLanguage
+        .map { stringsFor(it) }
+        .stateIn(viewModelScope, SharingStarted.Eagerly, stringsFor(initialLanguage))
 
     val library: StateFlow<LibrarySnapshot> = repo.librarySnapshotFlow
         .stateIn(viewModelScope, SharingStarted.Eagerly, LibrarySnapshot())
@@ -55,16 +78,19 @@ class VerdantViewModel(private val container: AppContainer) : ViewModel() {
     val playbackProgress: StateFlow<PlaybackProgress> = playback.progress
     val audioEffectsState: StateFlow<AudioEffectsState> = effects.state
 
-    private val _audioOutputLabel = MutableStateFlow("Динамик устройства")
+    private val _audioOutputLabel = MutableStateFlow(stringsFor(initialLanguage).outputSpeaker)
     val audioOutputLabel: StateFlow<String> = _audioOutputLabel.asStateFlow()
 
     val customThemes: StateFlow<List<VerdantThemeConfig>> = settings
-        .map { VerdantThemeConfig.listFromJsonString(it.customThemesJson) }
+        .map { it.customThemesJson }
+        .distinctUntilChanged()
+        .map { VerdantThemeConfig.listFromJsonString(it) }
+        .flowOn(Dispatchers.Default)
         .stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
 
     val activeTheme: StateFlow<VerdantThemeConfig> = combine(settings, customThemes) { s, custom ->
         VerdantPresets.byId(s.activeThemeId, custom)
-    }.stateIn(viewModelScope, SharingStarted.Eagerly, VerdantPresets.EmeraldBlack)
+    }.distinctUntilChanged().stateIn(viewModelScope, SharingStarted.Eagerly, VerdantPresets.EmeraldBlack)
 
     private val _folderAccessStatus = MutableStateFlow(FolderAccessStatus.NONE)
     val folderAccessStatus: StateFlow<FolderAccessStatus> = _folderAccessStatus.asStateFlow()
@@ -102,11 +128,10 @@ class VerdantViewModel(private val container: AppContainer) : ViewModel() {
 
         viewModelScope.launch {
             repo.settingsFlow.map { it.musicFolderUri }.distinctUntilChanged().collect { uri ->
-                val status = repo.checkFolderAccess(uri)
+                val status = withContext(Dispatchers.IO) { repo.checkFolderAccess(uri) }
                 _folderAccessStatus.value = status
                 _folderChecked.value = true
                 if (status == FolderAccessStatus.ACCESSIBLE && !uri.isNullOrBlank() && library.value.allTracks.isEmpty()) {
-                    // Automatically scan once if folder exists and DB is empty
                     rescanCurrentFolder(silentIfEmpty = true)
                 }
             }
@@ -114,11 +139,13 @@ class VerdantViewModel(private val container: AppContainer) : ViewModel() {
 
         viewModelScope.launch {
             settings.collect { s ->
-                effects.applyPersistedPreferences(
-                    eqEnabled = s.eqEnabled,
-                    eqJson = s.eqBandLevelsJson,
-                    loudnessEnabled = s.loudnessNormalizationEnabled
-                )
+                withContext(Dispatchers.IO) {
+                    effects.applyPersistedPreferences(
+                        eqEnabled = s.eqEnabled,
+                        eqJson = s.eqBandLevelsJson,
+                        loudnessEnabled = s.loudnessNormalizationEnabled
+                    )
+                }
                 VerdantServiceBridge.setHandleAudioFocus(s.audioFocusEnabled)
                 if (!hasSyncedInitialSettings) {
                     hasSyncedInitialSettings = true
@@ -141,25 +168,36 @@ class VerdantViewModel(private val container: AppContainer) : ViewModel() {
                 }
         }
 
-        viewModelScope.launch {
-            repo.settingsFlow
-                .map { s ->
-                    val custom = VerdantThemeConfig.listFromJsonString(s.customThemesJson)
-                    VerdantPresets.byId(s.activeThemeId, custom)
-                }
+        viewModelScope.launch(Dispatchers.IO) {
+            activeTheme
                 .distinctUntilChanged { old, new ->
                     old.id == new.id &&
                         old.accentHex == new.accentHex &&
-                        old.backgroundHex == new.backgroundHex
+                        old.secondaryAccentHex == new.secondaryAccentHex &&
+                        old.backgroundHex == new.backgroundHex &&
+                        old.secondaryBackgroundHex == new.secondaryBackgroundHex &&
+                        old.gradientEndHex == new.gradientEndHex
                 }
                 .collect { theme ->
-                    AppIconSwitcher.syncForTheme(container.appContext, theme)
+                    runCatching { AppIconSwitcher.syncForTheme(container.appContext, theme) }
                     com.example.widget.VerdantWidgetUpdater.updateState(
                         context = container.appContext,
                         accentColor = theme.accentHex.toInt(),
-                        bgColor = theme.secondaryBackgroundHex.toInt()
+                        secondaryAccentColor = theme.secondaryAccentHex.toInt(),
+                        bgColor = theme.secondaryBackgroundHex.toInt(),
+                        idleSubtitle = strings.value.widgetIdleSubtitle
                     )
                 }
+        }
+
+        viewModelScope.launch(Dispatchers.IO) {
+            strings.collect { s ->
+                _audioOutputLabel.value = effects.getActiveOutputDeviceLabel(s)
+                com.example.widget.VerdantWidgetUpdater.updateState(
+                    context = container.appContext,
+                    idleSubtitle = s.widgetIdleSubtitle
+                )
+            }
         }
     }
 
@@ -172,7 +210,13 @@ class VerdantViewModel(private val container: AppContainer) : ViewModel() {
 
     fun refreshAudioOutputLabel() {
         viewModelScope.launch(Dispatchers.IO) {
-            _audioOutputLabel.value = effects.getActiveOutputDeviceLabel()
+            _audioOutputLabel.value = effects.getActiveOutputDeviceLabel(strings.value)
+        }
+    }
+
+    fun setAppLanguage(language: AppLanguage) {
+        viewModelScope.launch {
+            repo.setAppLanguage(language)
         }
     }
 
@@ -186,13 +230,13 @@ class VerdantViewModel(private val container: AppContainer) : ViewModel() {
                 _folderAccessStatus.value = FolderAccessStatus.ACCESSIBLE
                 _scanState.value = ScanState(isScanning = false, lastScanResultCount = count)
                 refreshCacheSize()
-                _messages.tryEmit("Найдено треков: $count")
+                _messages.tryEmit(strings.value.toastFoundTracks(count))
             } catch (e: Exception) {
                 _scanState.value = ScanState(
                     isScanning = false,
-                    errorMessage = "Не удалось прочитать выбранную папку"
+                    errorMessage = strings.value.toastFolderReadError
                 )
-                _messages.tryEmit("Ошибка при сканировании папки")
+                _messages.tryEmit(strings.value.toastScanError)
             }
         }
     }
@@ -200,13 +244,13 @@ class VerdantViewModel(private val container: AppContainer) : ViewModel() {
     fun rescanCurrentFolder(silentIfEmpty: Boolean = false) {
         val uri = settings.value.musicFolderUri ?: return
         if (_scanState.value.isScanning) return
-        val status = repo.checkFolderAccess(uri)
-        _folderAccessStatus.value = status
-        if (status != FolderAccessStatus.ACCESSIBLE) {
-            if (!silentIfEmpty) _messages.tryEmit("Доступ к папке утерян")
-            return
-        }
         viewModelScope.launch {
+            val status = withContext(Dispatchers.IO) { repo.checkFolderAccess(uri) }
+            _folderAccessStatus.value = status
+            if (status != FolderAccessStatus.ACCESSIBLE) {
+                if (!silentIfEmpty) _messages.tryEmit(strings.value.toastFolderLost)
+                return@launch
+            }
             _scanState.value = ScanState(isScanning = true, scannedCount = 0)
             try {
                 val count = repo.rescanFolder(uri) { progress ->
@@ -215,11 +259,11 @@ class VerdantViewModel(private val container: AppContainer) : ViewModel() {
                 _scanState.value = ScanState(isScanning = false, lastScanResultCount = count)
                 refreshCacheSize()
                 if (!silentIfEmpty || count > 0) {
-                    _messages.tryEmit("Найдено треков: $count")
+                    _messages.tryEmit(strings.value.toastFoundTracks(count))
                 }
-            } catch (_: Exception) {
-                _scanState.value = ScanState(isScanning = false, errorMessage = "Ошибка сканирования")
-                _messages.tryEmit("Не удалось обновить библиотеку")
+            } catch (_: Throwable) {
+                _scanState.value = ScanState(isScanning = false, errorMessage = strings.value.toastScanError)
+                _messages.tryEmit(strings.value.toastRefreshError)
             }
         }
     }
@@ -236,7 +280,7 @@ class VerdantViewModel(private val container: AppContainer) : ViewModel() {
     fun playTracks(
         tracks: List<Track>,
         startIndex: Int = 0,
-        contextLabel: String = "Медиатека",
+        contextLabel: String = strings.value.contextLibrary,
         startShuffled: Boolean = false
     ) {
         playback.playTracks(tracks, startIndex, contextLabel, startShuffled)
@@ -259,12 +303,12 @@ class VerdantViewModel(private val container: AppContainer) : ViewModel() {
 
     fun playNext(track: Track) {
         playback.playNext(track)
-        _messages.tryEmit("Будет играть следующим")
+        _messages.tryEmit(strings.value.toastWillPlayNext)
     }
 
     fun addToQueue(track: Track) {
         playback.addToQueue(track)
-        _messages.tryEmit("Добавлено в очередь")
+        _messages.tryEmit(strings.value.toastAddedToQueue)
     }
 
     fun removeFromQueue(index: Int) = playback.removeFromQueue(index)
@@ -278,9 +322,9 @@ class VerdantViewModel(private val container: AppContainer) : ViewModel() {
     fun setSleepTimer(minutes: Int?) {
         playback.setSleepTimer(minutes)
         if (minutes == null || minutes <= 0) {
-            _messages.tryEmit("Таймер сна выключен")
+            _messages.tryEmit(strings.value.toastSleepOff)
         } else {
-            _messages.tryEmit("Таймер сна: $minutes мин")
+            _messages.tryEmit(strings.value.toastSleepSet(minutes))
         }
     }
 
@@ -293,7 +337,7 @@ class VerdantViewModel(private val container: AppContainer) : ViewModel() {
         if (name.isBlank()) return
         viewModelScope.launch {
             repo.createPlaylist(name)
-            _messages.tryEmit("Плейлист «${name.trim()}» создан")
+            _messages.tryEmit(strings.value.toastPlaylistCreated(name.trim()))
         }
     }
 
@@ -301,21 +345,21 @@ class VerdantViewModel(private val container: AppContainer) : ViewModel() {
         if (newName.isBlank()) return
         viewModelScope.launch {
             repo.renamePlaylist(playlistId, newName)
-            _messages.tryEmit("Плейлист переименован")
+            _messages.tryEmit(strings.value.toastPlaylistRenamed)
         }
     }
 
     fun deletePlaylist(playlistId: Long) {
         viewModelScope.launch {
             repo.deletePlaylist(playlistId)
-            _messages.tryEmit("Плейлист удалён")
+            _messages.tryEmit(strings.value.toastPlaylistDeleted)
         }
     }
 
     fun addTrackToPlaylist(playlistId: Long, playlistName: String, trackKey: String) {
         viewModelScope.launch {
             repo.addTrackToPlaylist(playlistId, trackKey)
-            _messages.tryEmit("Добавлено в «$playlistName»")
+            _messages.tryEmit(strings.value.toastAddedToPlaylist(playlistName))
         }
     }
 
@@ -342,7 +386,7 @@ class VerdantViewModel(private val container: AppContainer) : ViewModel() {
             if (idx >= 0) current[idx] = normalized else current.add(0, normalized)
             repo.setCustomThemesJson(VerdantThemeConfig.listToJsonString(current))
             if (applyImmediately) repo.setActiveThemeId(normalized.id)
-            _messages.tryEmit("Тема «${normalized.name}» сохранена")
+            _messages.tryEmit(strings.value.toastThemeSaved(normalized.name))
         }
     }
 
@@ -353,7 +397,7 @@ class VerdantViewModel(private val container: AppContainer) : ViewModel() {
                 if (it.id == themeId) it.copy(name = newName.trim()) else it
             }
             repo.setCustomThemesJson(VerdantThemeConfig.listToJsonString(updated))
-            _messages.tryEmit("Тема переименована")
+            _messages.tryEmit(strings.value.toastThemeRenamed)
         }
     }
 
@@ -364,14 +408,14 @@ class VerdantViewModel(private val container: AppContainer) : ViewModel() {
             if (settings.value.activeThemeId == themeId) {
                 repo.setActiveThemeId(VerdantPresets.EmeraldBlack.id)
             }
-            _messages.tryEmit("Тема удалена")
+            _messages.tryEmit(strings.value.toastThemeDeleted)
         }
     }
 
     fun restoreDefaultTheme() {
         viewModelScope.launch {
             repo.setActiveThemeId(VerdantPresets.EmeraldBlack.id)
-            _messages.tryEmit("Восстановлена тема по умолчанию")
+            _messages.tryEmit(strings.value.toastThemeRestored)
         }
     }
 
@@ -438,13 +482,13 @@ class VerdantViewModel(private val container: AppContainer) : ViewModel() {
     }
 
     fun getSystemEqualizerIntent() = effects.getSystemEqualizerIntent()
-    fun getActiveOutputDeviceLabel() = effects.getActiveOutputDeviceLabel()
+    fun getActiveOutputDeviceLabel() = effects.getActiveOutputDeviceLabel(strings.value)
 
     fun clearArtworkCache() {
         viewModelScope.launch(Dispatchers.IO) {
             repo.clearArtworkCache()
             _cacheSizeBytes.value = 0L
-            _messages.tryEmit("Кэш обложек очищен")
+            _messages.tryEmit(strings.value.toastCacheCleared)
         }
     }
 
@@ -459,7 +503,7 @@ class VerdantViewModel(private val container: AppContainer) : ViewModel() {
             repo.resetSettingsKeepingFolder()
             effects.applyPersistedPreferences(false, "", false)
             playback.applyPlaybackSettings(false, RepeatMode.OFF, 0)
-            _messages.tryEmit("Настройки сброшены")
+            _messages.tryEmit(strings.value.toastSettingsReset)
         }
     }
 

@@ -82,6 +82,17 @@ fun VerdantEntranceOverlay(
         onFinished()
     }
 
+    val accent = palette.accent
+    val glowBrush = remember(accent) {
+        Brush.radialGradient(
+            colors = listOf(
+                accent.copy(alpha = 0.14f),
+                Color.Transparent
+            ),
+            radius = 640f
+        )
+    }
+
     Box(
         modifier = modifier.fillMaxSize(),
         contentAlignment = Alignment.Center
@@ -96,15 +107,8 @@ fun VerdantEntranceOverlay(
             Box(
                 modifier = Modifier
                     .fillMaxSize()
-                    .background(
-                        Brush.radialGradient(
-                            colors = listOf(
-                                palette.accent.copy(alpha = 0.14f * iconAlpha.value),
-                                Color.Transparent
-                            ),
-                            radius = 640f
-                        )
-                    )
+                    .graphicsLayer { alpha = iconAlpha.value }
+                    .background(glowBrush)
             )
         }
 

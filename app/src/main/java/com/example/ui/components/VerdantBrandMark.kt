@@ -1,5 +1,6 @@
 package com.example.ui.components
 
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Box
@@ -13,11 +14,9 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.layout.ContentScale
-import androidx.compose.ui.platform.LocalInspectionMode
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
-import coil.compose.AsyncImage
 import com.example.R
 import com.example.ui.theme.VerdantThemeTokens
 
@@ -32,10 +31,6 @@ fun VerdantBrandMark(
     showBadgeBackground: Boolean = false,
     cornerRadius: Dp = 8.dp
 ) {
-    val previewPainter = if (LocalInspectionMode.current) {
-        painterResource(R.drawable.ic_verdant_logo_mask)
-    } else null
-
     val containerModifier = if (showBadgeBackground) {
         modifier
             .clip(RoundedCornerShape(cornerRadius))
@@ -47,11 +42,9 @@ fun VerdantBrandMark(
     }
 
     Box(modifier = containerModifier, contentAlignment = Alignment.Center) {
-        AsyncImage(
-            model = R.drawable.ic_verdant_logo_mask,
+        Image(
+            painter = painterResource(R.drawable.ic_verdant_logo_mask),
             contentDescription = "VERDANT",
-            placeholder = previewPainter,
-            error = previewPainter,
             colorFilter = ColorFilter.tint(accentColor),
             contentScale = ContentScale.Fit,
             modifier = Modifier.fillMaxSize()

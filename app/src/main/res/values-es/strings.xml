@@ -1,0 +1,17 @@
+<resources>
+    <string name="app_name">VERDANT</string>
+
+    <!-- Notifications -->
+    <string name="notification_channel_name">Reproducción VERDANT</string>
+    <string name="notification_channel_desc">Controles de reproducción para la pista actual</string>
+
+    <!-- Widgets & accessibility -->
+    <string name="widget_idle_subtitle">Toca para elegir música</string>
+    <string name="widget_compact_desc">VERDANT · Reproductor compacto (4×1)</string>
+    <string name="widget_large_desc">VERDANT · Reproductor con portada y progreso (4×2)</string>
+    <string name="cd_album_art">Portada del álbum</string>
+    <string name="cd_previous">Pista anterior</string>
+    <string name="cd_next">Siguiente pista</string>
+    <string name="cd_play">Reproducir</string>
+    <string name="cd_pause">Pausa</string>
+</resources>

@@ -1,5 +1,6 @@
 package com.example
 
+import android.app.ActivityManager
 import android.app.Application
 import coil.ImageLoader
 import coil.ImageLoaderFactory
@@ -20,6 +21,14 @@ class AppContainer(app: Application) {
     private val appScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 
     val appContext = app.applicationContext
+    val isLowEndDevice: Boolean = runCatching {
+        val am = app.getSystemService(ActivityManager::class.java)
+        val lowRam = am?.isLowRamDevice == true
+        val memClass = am?.memoryClass ?: 256
+        val cores = Runtime.getRuntime().availableProcessors()
+        lowRam || memClass <= 192 || cores <= 4
+    }.getOrDefault(false)
+
     val database: VerdantDatabase = VerdantDatabase.getInstance(app)
     val preferences: VerdantPreferences = VerdantPreferences(app)
     val scanner: SafMusicScanner = SafMusicScanner(app)
@@ -53,16 +62,17 @@ class VerdantApp : Application(), ImageLoaderFactory {
     }
 
     override fun newImageLoader(): ImageLoader {
+        val lowEnd = if (::container.isInitialized) container.isLowEndDevice else false
         return ImageLoader.Builder(this)
             .memoryCache {
                 MemoryCache.Builder(this)
-                    .maxSizePercent(0.22)
+                    .maxSizePercent(if (lowEnd) 0.12 else 0.18)
                     .build()
             }
             .diskCache {
                 DiskCache.Builder()
                     .directory(cacheDir.resolve("coil_art_cache"))
-                    .maxSizeBytes(48L * 1024L * 1024L)
+                    .maxSizeBytes(if (lowEnd) 24L * 1024L * 1024L else 48L * 1024L * 1024L)
                     .build()
             }
             .allowRgb565(true)

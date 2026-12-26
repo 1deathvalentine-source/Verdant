@@ -77,6 +77,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.data.model.RepeatMode
 import com.example.data.model.Track
 import com.example.data.model.formatDuration
+import com.example.i18n.VerdantStringsCurrent
 import com.example.playback.PlaybackProgress
 import com.example.playback.PlaybackUiState
 import com.example.ui.components.AnimatedVinylRecord
@@ -110,6 +111,7 @@ fun NowPlayingScreen(
     BackHandler(onBack = onDismiss)
 
     val palette = VerdantThemeTokens.palette
+    val s = VerdantStringsCurrent
     val track = playbackState.currentTrack
     var showMoreMenu by remember { mutableStateOf(false) }
     var showVolumeSlider by remember { mutableStateOf(false) }
@@ -188,7 +190,7 @@ fun NowPlayingScreen(
                     ) {
                         Icon(
                             imageVector = Icons.Rounded.KeyboardArrowDown,
-                            contentDescription = "Свернуть плеер",
+                            contentDescription = s.cdCollapsePlayer,
                             tint = palette.textPrimary,
                             modifier = Modifier.size(30.dp)
                         )
@@ -199,7 +201,7 @@ fun NowPlayingScreen(
                         modifier = Modifier.weight(1f)
                     ) {
                         Text(
-                            text = "СЕЙЧАС ИГРАЕТ",
+                            text = s.nowPlayingLabel,
                             style = MaterialTheme.typography.labelSmall.copy(color = palette.textSecondary)
                         )
                         Text(
@@ -218,7 +220,7 @@ fun NowPlayingScreen(
                         ) {
                             Icon(
                                 imageVector = Icons.AutoMirrored.Rounded.QueueMusic,
-                                contentDescription = "Очередь",
+                                contentDescription = s.cdQueue,
                                 tint = palette.textPrimary
                             )
                         }
@@ -229,7 +231,7 @@ fun NowPlayingScreen(
                             ) {
                                 Icon(
                                     imageVector = Icons.Rounded.MoreHoriz,
-                                    contentDescription = "Ещё",
+                                    contentDescription = s.cdMore,
                                     tint = palette.textPrimary
                                 )
                             }
@@ -240,14 +242,14 @@ fun NowPlayingScreen(
                             ) {
                                 if (track != null) {
                                     DropdownMenuItem(
-                                        text = { Text("Добавить в плейлист", color = palette.textPrimary) },
+                                        text = { Text(s.addToPlaylist, color = palette.textPrimary) },
                                         onClick = {
                                             showMoreMenu = false
                                             onAddToPlaylist(track)
                                         }
                                     )
                                     DropdownMenuItem(
-                                        text = { Text("Информация о файле", color = palette.textPrimary) },
+                                        text = { Text(s.fileInfo, color = palette.textPrimary) },
                                         onClick = {
                                             showMoreMenu = false
                                             onOpenTrackInfo(track)
@@ -255,7 +257,7 @@ fun NowPlayingScreen(
                                     )
                                 }
                                 DropdownMenuItem(
-                                    text = { Text("Таймер сна", color = palette.textPrimary) },
+                                    text = { Text(s.sleepTimerTitle, color = palette.textPrimary) },
                                     onClick = {
                                         showMoreMenu = false
                                         onOpenSleepTimer()
@@ -282,14 +284,14 @@ fun NowPlayingScreen(
                             verticalArrangement = Arrangement.spacedBy(2.dp)
                         ) {
                             Text(
-                                text = track?.title ?: "Нет активного трека",
+                                text = track?.title ?: s.noActiveTrack,
                                 style = if (isWide) MaterialTheme.typography.displaySmall else MaterialTheme.typography.headlineLarge,
                                 color = palette.textPrimary,
                                 maxLines = if (isWide) 2 else 1,
                                 overflow = TextOverflow.Ellipsis
                             )
                             Text(
-                                text = track?.artist ?: "Выберите композицию из библиотеки",
+                                text = track?.artist ?: s.chooseTrackPrompt,
                                 style = MaterialTheme.typography.titleMedium,
                                 color = palette.accent,
                                 maxLines = 1,
@@ -313,7 +315,7 @@ fun NowPlayingScreen(
                             ) {
                                 Icon(
                                     imageVector = if (track.isFavorite) Icons.Rounded.Favorite else Icons.Rounded.FavoriteBorder,
-                                    contentDescription = "Избранное",
+                                    contentDescription = s.cdFavorite,
                                     tint = if (track.isFavorite) palette.accent else palette.textSecondary,
                                     modifier = Modifier.size(28.dp)
                                 )
@@ -339,7 +341,7 @@ fun NowPlayingScreen(
                         ) {
                             Icon(
                                 imageVector = Icons.Rounded.Shuffle,
-                                contentDescription = "Перемешивание",
+                                contentDescription = s.cdShuffle,
                                 tint = if (playbackState.shuffleEnabled) palette.accent else palette.textSecondary,
                                 modifier = Modifier.size(24.dp)
                             )
@@ -351,7 +353,7 @@ fun NowPlayingScreen(
                         ) {
                             Icon(
                                 imageVector = Icons.Rounded.SkipPrevious,
-                                contentDescription = "Предыдущий трек",
+                                contentDescription = s.cdPrevious,
                                 tint = palette.textPrimary,
                                 modifier = Modifier.size(36.dp)
                             )
@@ -373,7 +375,7 @@ fun NowPlayingScreen(
                         ) {
                             Icon(
                                 imageVector = if (playbackState.isPlaying) Icons.Rounded.Pause else Icons.Rounded.PlayArrow,
-                                contentDescription = if (playbackState.isPlaying) "Пауза" else "Воспроизвести",
+                                contentDescription = if (playbackState.isPlaying) s.cdPause else s.cdPlay,
                                 tint = palette.onAccent,
                                 modifier = Modifier.size(if (isWide) 40.dp else 36.dp)
                             )
@@ -385,7 +387,7 @@ fun NowPlayingScreen(
                         ) {
                             Icon(
                                 imageVector = Icons.Rounded.SkipNext,
-                                contentDescription = "Следующий трек",
+                                contentDescription = s.cdNext,
                                 tint = palette.textPrimary,
                                 modifier = Modifier.size(36.dp)
                             )
@@ -401,7 +403,7 @@ fun NowPlayingScreen(
                                 } else {
                                     Icons.Rounded.Repeat
                                 },
-                                contentDescription = "Повтор",
+                                contentDescription = s.cdRepeat,
                                 tint = if (playbackState.repeatMode != RepeatMode.OFF) palette.accent else palette.textSecondary,
                                 modifier = Modifier.size(24.dp)
                             )
@@ -457,7 +459,7 @@ fun NowPlayingScreen(
                             ) {
                                 Icon(
                                     imageVector = Icons.AutoMirrored.Rounded.VolumeUp,
-                                    contentDescription = "Громкость",
+                                    contentDescription = s.cdVolume,
                                     tint = if (showVolumeSlider) palette.accent else palette.textSecondary
                                 )
                             }
@@ -475,7 +477,7 @@ fun NowPlayingScreen(
                             val timerSec = playbackState.sleepTimerRemainingSec
                             Icon(
                                 imageVector = Icons.Rounded.Bedtime,
-                                contentDescription = "Таймер сна",
+                                contentDescription = s.cdSleepTimer,
                                 tint = if (timerSec != null) palette.accent else palette.textSecondary,
                                 modifier = Modifier.size(22.dp)
                             )
@@ -494,7 +496,7 @@ fun NowPlayingScreen(
                         ) {
                             Icon(
                                 imageVector = Icons.Rounded.Lyrics,
-                                contentDescription = "Текст песни",
+                                contentDescription = s.cdLyrics,
                                 tint = palette.textSecondary
                             )
                         }
@@ -506,7 +508,7 @@ fun NowPlayingScreen(
                         ) {
                             Icon(
                                 imageVector = Icons.Rounded.Info,
-                                contentDescription = "Информация о файле",
+                                contentDescription = s.fileInfo,
                                 tint = palette.textSecondary
                             )
                         }

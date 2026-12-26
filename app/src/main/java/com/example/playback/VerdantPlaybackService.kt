@@ -102,16 +102,28 @@ class VerdantPlaybackService : MediaSessionService() {
     }
 
     private fun pushWidgetSnapshot(exoPlayer: ExoPlayer) {
-        val meta = exoPlayer.currentMediaItem?.mediaMetadata
-        com.example.widget.VerdantWidgetUpdater.updateState(
-            context = this,
-            title = meta?.title?.toString() ?: "VERDANT",
-            artist = meta?.artist?.toString() ?: "Откройте приложение",
-            artworkPath = meta?.artworkUri?.path,
-            isPlaying = exoPlayer.isPlaying,
-            positionMs = exoPlayer.currentPosition.coerceAtLeast(0L),
-            durationMs = exoPlayer.duration.coerceAtLeast(0L)
-        )
+        runCatching {
+            val meta = exoPlayer.currentMediaItem?.mediaMetadata
+            val hasTrack = exoPlayer.currentMediaItem != null
+            val deviceSp = getSharedPreferences("device", MODE_PRIVATE)
+            val lang = com.example.i18n.AppLanguage.fromCode(
+                deviceSp.getString("app_language", com.example.i18n.AppLanguage.SYSTEM.code)
+            )
+            val strings = com.example.i18n.stringsFor(lang)
+            val artRef = meta?.artworkUri?.toString()?.takeIf { it.isNotBlank() }
+            com.example.widget.VerdantWidgetUpdater.updateState(
+                context = this,
+                title = if (hasTrack) meta?.title?.toString()?.takeIf { it.isNotBlank() } ?: strings.untitledTrack else "VERDANT",
+                artist = if (hasTrack) meta?.artist?.toString()?.takeIf { it.isNotBlank() } ?: strings.unknownArtist else strings.widgetIdleSubtitle,
+                artworkPath = artRef,
+                updateArtwork = true,
+                hasTrack = hasTrack,
+                isPlaying = exoPlayer.isPlaying,
+                positionMs = exoPlayer.currentPosition.coerceAtLeast(0L),
+                durationMs = exoPlayer.duration.coerceAtLeast(0L),
+                idleSubtitle = strings.widgetIdleSubtitle
+            )
+        }
     }
 
     override fun onGetSession(controllerInfo: MediaSession.ControllerInfo): MediaSession? {

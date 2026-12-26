@@ -38,6 +38,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.example.data.model.Track
 import com.example.data.model.formatDuration
+import com.example.i18n.VerdantStringsCurrent
 import com.example.ui.theme.TimecodeTextStyle
 import com.example.ui.theme.VerdantThemeTokens
 
@@ -55,6 +56,7 @@ fun TrackRow(
     onRemoveFromPlaylist: (() -> Unit)? = null
 ) {
     val palette = VerdantThemeTokens.palette
+    val s = VerdantStringsCurrent
     var menuExpanded by remember { mutableStateOf(false) }
     val durationLabel = remember(track.durationMs) {
         if (track.durationMs > 0L) " · ${formatDuration(track.durationMs)}" else null
@@ -136,7 +138,7 @@ fun TrackRow(
         ) {
             Icon(
                 imageVector = if (track.isFavorite) Icons.Rounded.Favorite else Icons.Rounded.FavoriteBorder,
-                contentDescription = "Избранное",
+                contentDescription = s.cdFavorite,
                 tint = if (track.isFavorite) palette.accent else palette.textSecondary.copy(alpha = 0.65f),
                 modifier = Modifier.size(20.dp)
             )
@@ -149,7 +151,7 @@ fun TrackRow(
             ) {
                 Icon(
                     imageVector = Icons.Rounded.MoreVert,
-                    contentDescription = "Ещё",
+                    contentDescription = s.cdMore,
                     tint = palette.textSecondary,
                     modifier = Modifier.size(20.dp)
                 )
@@ -161,21 +163,21 @@ fun TrackRow(
                     containerColor = palette.elevatedSurface
                 ) {
                     DropdownMenuItem(
-                        text = { Text("Воспроизвести далее", color = palette.textPrimary) },
+                        text = { Text(s.playNext, color = palette.textPrimary) },
                         onClick = {
                             menuExpanded = false
                             onPlayNext()
                         }
                     )
                     DropdownMenuItem(
-                        text = { Text("Добавить в очередь", color = palette.textPrimary) },
+                        text = { Text(s.addToQueue, color = palette.textPrimary) },
                         onClick = {
                             menuExpanded = false
                             onAddToQueue()
                         }
                     )
                     DropdownMenuItem(
-                        text = { Text("Добавить в плейлист", color = palette.textPrimary) },
+                        text = { Text(s.addToPlaylist, color = palette.textPrimary) },
                         onClick = {
                             menuExpanded = false
                             onAddToPlaylist()
@@ -183,7 +185,7 @@ fun TrackRow(
                     )
                     if (onRemoveFromPlaylist != null) {
                         DropdownMenuItem(
-                            text = { Text("Убрать из плейлиста", color = MaterialTheme.colorScheme.error) },
+                            text = { Text(s.removeFromPlaylist, color = MaterialTheme.colorScheme.error) },
                             onClick = {
                                 menuExpanded = false
                                 onRemoveFromPlaylist()
@@ -191,7 +193,7 @@ fun TrackRow(
                         )
                     }
                     DropdownMenuItem(
-                        text = { Text("Информация о файле", color = palette.textPrimary) },
+                        text = { Text(s.fileInfo, color = palette.textPrimary) },
                         onClick = {
                             menuExpanded = false
                             onShowInfo()

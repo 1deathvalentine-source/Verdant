@@ -18,11 +18,14 @@ import com.example.data.model.PlaylistSummary
 import com.example.data.model.RepeatMode
 import com.example.data.model.SortOrder
 import com.example.data.model.Track
+import com.example.i18n.AppLanguage
 import com.example.data.prefs.VerdantPreferences
 import com.example.data.scanner.ArtworkPaletteCache
 import com.example.data.scanner.SafMusicScanner
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
 
 class MusicRepository(
@@ -124,7 +127,7 @@ class MusicRepository(
             artists = artists,
             playlists = playlistSummaries
         )
-    }
+    }.flowOn(Dispatchers.Default)
 
     fun observePlaylistTracks(playlistId: Long): Flow<List<Track>> {
         return combine(
@@ -133,7 +136,7 @@ class MusicRepository(
         ) { refs, allTracks ->
             val map = allTracks.associateBy { it.trackKey }
             refs.mapNotNull { map[it.trackKey] }
-        }
+        }.flowOn(Dispatchers.Default)
     }
 
     fun checkFolderAccess(folderUriString: String?): FolderAccessStatus {
@@ -218,6 +221,8 @@ class MusicRepository(
     suspend fun setLoudnessNormalization(enabled: Boolean) = prefs.setLoudnessNormalization(enabled)
     suspend fun setSortOrder(order: SortOrder) = prefs.setSortOrder(order)
     suspend fun setEqualizerState(enabled: Boolean, json: String) = prefs.setEqualizerState(enabled, json)
+    suspend fun setAppLanguage(language: AppLanguage) = prefs.setAppLanguage(language)
+    fun getAppLanguageSync(): AppLanguage = prefs.getAppLanguageSync()
     suspend fun resetSettingsKeepingFolder() = prefs.resetSettingsKeepingFolder()
 
     fun getArtworkCacheSizeBytes(): Long = scanner.getArtworkCacheSizeBytes()

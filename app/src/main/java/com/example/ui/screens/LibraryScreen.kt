@@ -79,18 +79,10 @@ import com.example.data.model.LibrarySnapshot
 import com.example.data.model.PlaylistSummary
 import com.example.data.model.SortOrder
 import com.example.data.model.Track
+import com.example.i18n.VerdantStringsCurrent
 import com.example.ui.components.ArtworkImage
 import com.example.ui.components.TrackRow
 import com.example.ui.theme.VerdantThemeTokens
-
-private val LibraryTabs = listOf(
-    "Все песни",
-    "Альбомы",
-    "Исполнители",
-    "Плейлисты",
-    "Избранное",
-    "Недавние"
-)
 
 @Composable
 fun LibraryScreen(
@@ -121,6 +113,10 @@ fun LibraryScreen(
     modifier: Modifier = Modifier
 ) {
     val palette = VerdantThemeTokens.palette
+    val s = VerdantStringsCurrent
+    val libraryTabs = remember(s) {
+        listOf(s.tabAllSongs, s.tabAlbums, s.tabArtists, s.tabPlaylists, s.tabFavorites, s.tabRecent)
+    }
     var showSortMenu by remember { mutableStateOf(false) }
     val searchFocusRequester = remember { FocusRequester() }
 
@@ -150,7 +146,7 @@ fun LibraryScreen(
                 horizontalArrangement = Arrangement.SpaceBetween
             ) {
                 Text(
-                    text = "Медиатека",
+                    text = s.navLibrary,
                     style = MaterialTheme.typography.displayMedium,
                     color = palette.textPrimary
                 )
@@ -161,7 +157,7 @@ fun LibraryScreen(
                     ) {
                         Icon(
                             imageVector = Icons.AutoMirrored.Rounded.Sort,
-                            contentDescription = "Сортировка",
+                            contentDescription = s.cdSort,
                             tint = palette.textPrimary
                         )
                     }
@@ -172,10 +168,16 @@ fun LibraryScreen(
                             containerColor = palette.elevatedSurface
                         ) {
                             SortOrder.entries.forEach { order ->
+                                val orderLabel = when (order) {
+                                    SortOrder.TITLE -> s.sortTitle
+                                    SortOrder.ARTIST -> s.sortArtist
+                                    SortOrder.ALBUM -> s.sortAlbum
+                                    SortOrder.RECENT -> s.sortRecent
+                                }
                                 DropdownMenuItem(
                                     text = {
                                         Text(
-                                            text = order.label,
+                                            text = orderLabel,
                                             color = if (order == sortOrder) palette.accent else palette.textPrimary,
                                             fontWeight = if (order == sortOrder) FontWeight.Bold else FontWeight.Normal
                                         )
@@ -198,7 +200,7 @@ fun LibraryScreen(
                 singleLine = true,
                 placeholder = {
                     Text(
-                        "Поиск песен, исполнителей, альбомов…",
+                        s.searchPlaceholder,
                         color = palette.textSecondary.copy(alpha = 0.7f),
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis
@@ -210,7 +212,7 @@ fun LibraryScreen(
                 trailingIcon = {
                     if (searchQuery.isNotEmpty()) {
                         IconButton(onClick = { onSearchQueryChange("") }) {
-                            Icon(Icons.Rounded.Close, contentDescription = "Очистить", tint = palette.textSecondary)
+                            Icon(Icons.Rounded.Close, contentDescription = s.cdClear, tint = palette.textSecondary)
                         }
                     }
                 },
@@ -236,7 +238,7 @@ fun LibraryScreen(
                 contentPadding = PaddingValues(horizontal = 20.dp, vertical = 8.dp),
                 horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
-                itemsIndexed(LibraryTabs) { index, label ->
+                itemsIndexed(libraryTabs) { index, label ->
                     val selected = index == selectedTab
                     FilterChip(
                         selected = selected,
@@ -267,8 +269,9 @@ fun LibraryScreen(
             // Tab Content with fast GPU directional slide + fade (no SizeTransform double layout)
             AnimatedContent(
                 targetState = selectedTab,
+                contentKey = { it },
                 transitionSpec = {
-                    if (!animationsEnabled) {
+                    val transform = if (!animationsEnabled) {
                         fadeIn(tween(0)).togetherWith(fadeOut(tween(0)))
                     } else {
                         val dir = if (targetState >= initialState) 1 else -1
@@ -279,6 +282,7 @@ fun LibraryScreen(
                                     slideOutHorizontally(tween(160, easing = FastOutSlowInEasing)) { -dir * (it / 16) }
                             )
                     }
+                    transform.using(null)
                 },
                 label = "libraryTabTransition",
                 modifier = Modifier.weight(1f)
@@ -287,22 +291,28 @@ fun LibraryScreen(
                 0 -> {
                     val filteredTracks = remember(library.allTracks, q, sortOrder) {
                         val base = if (q.isEmpty()) library.allTracks else library.allTracks.filter {
-                            it.title.lowercase().contains(q) ||
-                                it.artist.lowercase().contains(q) ||
-                                it.album.lowercase().contains(q)
+                            it.title.contains(q, ignoreCase = true) ||
+                                it.artist.contains(q, ignoreCase = true) ||
+                                it.album.contains(q, ignoreCase = true)
                         }
                         when (sortOrder) {
-                            SortOrder.TITLE -> base.sortedBy { it.title.lowercase() }
-                            SortOrder.ARTIST -> base.sortedWith(compareBy({ it.artist.lowercase() }, { it.title.lowercase() }))
-                            SortOrder.ALBUM -> base.sortedWith(compareBy({ it.album.lowercase() }, { it.trackNumber }))
+                            SortOrder.TITLE -> base.sortedWith(compareBy<Track, String>(String.CASE_INSENSITIVE_ORDER) { it.title })
+                            SortOrder.ARTIST -> base.sortedWith(
+                                compareBy<Track, String>(String.CASE_INSENSITIVE_ORDER) { it.artist }
+                                    .thenBy(String.CASE_INSENSITIVE_ORDER) { it.title }
+                            )
+                            SortOrder.ALBUM -> base.sortedWith(
+                                compareBy<Track, String>(String.CASE_INSENSITIVE_ORDER) { it.album }
+                                    .thenBy { it.trackNumber }
+                            )
                             SortOrder.RECENT -> base.sortedByDescending { it.dateAddedMs }
                         }
                     }
                     TrackListContent(
                         tracks = filteredTracks,
-                        emptyTitle = if (q.isEmpty()) "В папке пока нет аудиофайлов" else "Ничего не найдено",
-                        emptySubtitle = if (q.isEmpty()) "Добавьте MP3, FLAC, M4A, WAV или OGG в выбранную папку." else "Попробуйте изменить запрос.",
-                        contextLabel = "Все песни",
+                        emptyTitle = if (q.isEmpty()) s.emptyFolderTitle else s.emptySearchTitle,
+                        emptySubtitle = if (q.isEmpty()) s.emptyFolderSubtitle else s.emptySearchSubtitle,
+                        contextLabel = s.contextAllSongs,
                         currentTrackKey = currentTrackKey,
                         onPlayTracks = onPlayTracks,
                         onToggleFavorite = onToggleFavorite,
@@ -317,11 +327,11 @@ fun LibraryScreen(
                 1 -> {
                     val filteredAlbums = remember(library.albums, q) {
                         if (q.isEmpty()) library.albums else library.albums.filter {
-                            it.name.lowercase().contains(q) || it.artist.lowercase().contains(q)
+                            it.name.contains(q, ignoreCase = true) || it.artist.contains(q, ignoreCase = true)
                         }
                     }
                     if (filteredAlbums.isEmpty()) {
-                        EmptyLibraryNotice("Нет альбомов", "Добавьте треки с метаданными альбома.")
+                        EmptyLibraryNotice(s.emptyAlbumsTitle, s.emptyAlbumsSubtitle)
                     } else {
                         LazyVerticalGrid(
                             columns = GridCells.Adaptive(minSize = 152.dp),
@@ -363,7 +373,7 @@ fun LibraryScreen(
                                             overflow = TextOverflow.Ellipsis
                                         )
                                         Text(
-                                            text = "${album.artist} · ${album.trackCount} тр.",
+                                            text = s.albumMetaShort(album.artist, album.trackCount),
                                             style = MaterialTheme.typography.bodySmall,
                                             color = palette.textSecondary,
                                             maxLines = 1,
@@ -383,7 +393,7 @@ fun LibraryScreen(
                         }
                     }
                     if (filteredArtists.isEmpty()) {
-                        EmptyLibraryNotice("Нет исполнителей", "Здесь появятся исполнители из вашей папки.")
+                        EmptyLibraryNotice(s.emptyArtistsTitle, s.emptyArtistsSubtitle)
                     } else {
                         LazyColumn(
                             contentPadding = PaddingValues(
@@ -435,7 +445,7 @@ fun LibraryScreen(
                                             overflow = TextOverflow.Ellipsis
                                         )
                                         Text(
-                                            text = "Альбомов: ${artist.albumCount} · Треков: ${artist.trackCount}",
+                                            text = s.artistMeta(artist.albumCount, artist.trackCount),
                                             style = MaterialTheme.typography.bodySmall,
                                             color = palette.textSecondary
                                         )
@@ -453,7 +463,7 @@ fun LibraryScreen(
                         }
                     }
                     if (filteredPlaylists.isEmpty()) {
-                        EmptyLibraryNotice("Нет плейлистов", "Нажмите «+», чтобы создать свой первый плейлист.")
+                        EmptyLibraryNotice(s.emptyPlaylistsTitle, s.emptyPlaylistsSubtitle)
                     } else {
                         LazyColumn(
                             contentPadding = PaddingValues(
@@ -495,14 +505,14 @@ fun LibraryScreen(
                                             overflow = TextOverflow.Ellipsis
                                         )
                                         Text(
-                                            text = "Треков: ${pl.trackCount}",
+                                            text = s.tracksCountShort(pl.trackCount),
                                             style = MaterialTheme.typography.bodySmall,
                                             color = palette.textSecondary
                                         )
                                     }
                                     Box {
                                         IconButton(onClick = { menuOpen = true }) {
-                                            Icon(Icons.Rounded.MoreVert, contentDescription = "Ещё", tint = palette.textSecondary)
+                                            Icon(Icons.Rounded.MoreVert, contentDescription = s.cdMore, tint = palette.textSecondary)
                                         }
                                         if (menuOpen) {
                                             DropdownMenu(
@@ -511,14 +521,14 @@ fun LibraryScreen(
                                                 containerColor = palette.elevatedSurface
                                             ) {
                                                 DropdownMenuItem(
-                                                    text = { Text("Переименовать", color = palette.textPrimary) },
+                                                    text = { Text(s.rename, color = palette.textPrimary) },
                                                     onClick = {
                                                         menuOpen = false
                                                         onRenamePlaylistClick(pl)
                                                     }
                                                 )
                                                 DropdownMenuItem(
-                                                    text = { Text("Удалить", color = MaterialTheme.colorScheme.error) },
+                                                    text = { Text(s.delete, color = MaterialTheme.colorScheme.error) },
                                                     onClick = {
                                                         menuOpen = false
                                                         onDeletePlaylistClick(pl)
@@ -541,9 +551,9 @@ fun LibraryScreen(
                     }
                     TrackListContent(
                         tracks = filteredFavorites,
-                        emptyTitle = "Избранное пусто",
-                        emptySubtitle = "Нажимайте на сердце рядом с любимыми треками.",
-                        contextLabel = "Избранное",
+                        emptyTitle = s.emptyFavoritesTitle,
+                        emptySubtitle = s.emptyFavoritesSubtitle,
+                        contextLabel = s.contextFavorites,
                         currentTrackKey = currentTrackKey,
                         onPlayTracks = onPlayTracks,
                         onToggleFavorite = onToggleFavorite,
@@ -563,9 +573,9 @@ fun LibraryScreen(
                     }
                     TrackListContent(
                         tracks = filteredRecent,
-                        emptyTitle = "История пока пуста",
-                        emptySubtitle = "Здесь появятся треки, которые вы недавно слушали.",
-                        contextLabel = "Недавно прослушанные",
+                        emptyTitle = s.emptyRecentTitle,
+                        emptySubtitle = s.emptyRecentSubtitle,
+                        contextLabel = s.contextRecent,
                         currentTrackKey = currentTrackKey,
                         onPlayTracks = onPlayTracks,
                         onToggleFavorite = onToggleFavorite,
@@ -594,7 +604,7 @@ fun LibraryScreen(
                 contentColor = palette.onAccent,
                 modifier = Modifier.testTag("create_playlist_fab")
             ) {
-                Icon(Icons.Rounded.Add, contentDescription = "Новый плейлист")
+                Icon(Icons.Rounded.Add, contentDescription = s.cdNewPlaylist)
             }
         }
     }

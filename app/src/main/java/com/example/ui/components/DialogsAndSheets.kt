@@ -57,6 +57,7 @@ import com.example.data.model.PlaylistSummary
 import com.example.data.model.Track
 import com.example.data.model.formatDuration
 import com.example.data.model.formatFileSize
+import com.example.i18n.VerdantStringsCurrent
 import com.example.playback.AudioEffectsState
 import com.example.ui.theme.TimecodeTextStyle
 import com.example.ui.theme.VerdantThemeTokens
@@ -67,6 +68,7 @@ fun CreateFolderInstructionsDialog(
     onPickFolderNow: () -> Unit
 ) {
     val palette = VerdantThemeTokens.palette
+    val s = VerdantStringsCurrent
     AlertDialog(
         onDismissRequest = onDismiss,
         containerColor = palette.elevatedSurface,
@@ -87,7 +89,7 @@ fun CreateFolderInstructionsDialog(
         },
         title = {
             Text(
-                text = "Как создать папку",
+                text = s.createFolderTitle,
                 color = palette.textPrimary,
                 style = MaterialTheme.typography.headlineMedium
             )
@@ -95,15 +97,15 @@ fun CreateFolderInstructionsDialog(
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 Text(
-                    text = "Android ограничивает прямое создание системных папок вне песочницы приложения. Создайте папку за 10 секунд и выберите её:",
+                    text = s.createFolderIntro,
                     color = palette.textSecondary,
                     style = MaterialTheme.typography.bodyMedium
                 )
                 listOf(
-                    "1. Откройте приложение «Файлы» (или ваш файловый менеджер).",
-                    "2. Перейдите в Music и создайте папку с названием VERDANT (путь: Music/VERDANT).",
-                    "3. Скопируйте туда ваши MP3, FLAC, M4A, WAV или OGG файлы.",
-                    "4. Нажмите «Выбрать папку» ниже и подтвердите доступ."
+                    s.createFolderStep1,
+                    s.createFolderStep2,
+                    s.createFolderStep3,
+                    s.createFolderStep4
                 ).forEach { step ->
                     Text(
                         text = step,
@@ -125,12 +127,12 @@ fun CreateFolderInstructionsDialog(
                 ),
                 modifier = Modifier.testTag("dialog_pick_folder_now")
             ) {
-                Text("Выбрать папку")
+                Text(s.createFolderPickNow)
             }
         },
         dismissButton = {
             TextButton(onClick = onDismiss) {
-                Text("Закрыть", color = palette.textSecondary)
+                Text(s.close, color = palette.textSecondary)
             }
         }
     )
@@ -190,7 +192,7 @@ fun TextInputDialog(
         },
         dismissButton = {
             TextButton(onClick = onDismiss) {
-                Text("Отмена", color = palette.textSecondary)
+                Text(VerdantStringsCurrent.cancel, color = palette.textSecondary)
             }
         }
     )
@@ -204,10 +206,11 @@ fun AddToPlaylistDialog(
     onCreateNew: () -> Unit
 ) {
     val palette = VerdantThemeTokens.palette
+    val s = VerdantStringsCurrent
     AlertDialog(
         onDismissRequest = onDismiss,
         containerColor = palette.elevatedSurface,
-        title = { Text("Добавить в плейлист", color = palette.textPrimary) },
+        title = { Text(s.addToPlaylist, color = palette.textPrimary) },
         text = {
             Column(modifier = Modifier.fillMaxWidth()) {
                 Row(
@@ -231,7 +234,7 @@ fun AddToPlaylistDialog(
                         Icon(Icons.Rounded.Add, contentDescription = null, tint = palette.accent)
                     }
                     Spacer(modifier = Modifier.width(12.dp))
-                    Text("Новый плейлист", color = palette.accent, style = MaterialTheme.typography.titleMedium)
+                    Text(s.newPlaylistTitle, color = palette.accent, style = MaterialTheme.typography.titleMedium)
                 }
                 if (playlists.isNotEmpty()) {
                     HorizontalDivider(color = palette.divider, modifier = Modifier.padding(vertical = 6.dp))
@@ -253,7 +256,7 @@ fun AddToPlaylistDialog(
                                 Column {
                                     Text(pl.name, color = palette.textPrimary, style = MaterialTheme.typography.titleMedium)
                                     Text(
-                                        "Треков: ${pl.trackCount}",
+                                        s.tracksCountShort(pl.trackCount),
                                         color = palette.textSecondary,
                                         style = MaterialTheme.typography.bodySmall
                                     )
@@ -267,7 +270,7 @@ fun AddToPlaylistDialog(
         confirmButton = {},
         dismissButton = {
             TextButton(onClick = onDismiss) {
-                Text("Закрыть", color = palette.textSecondary)
+                Text(s.close, color = palette.textSecondary)
             }
         }
     )
@@ -279,27 +282,28 @@ fun TrackInfoDialog(
     onDismiss: () -> Unit
 ) {
     val palette = VerdantThemeTokens.palette
+    val s = VerdantStringsCurrent
     AlertDialog(
         onDismissRequest = onDismiss,
         containerColor = palette.elevatedSurface,
-        title = { Text("Информация о файле", color = palette.textPrimary) },
+        title = { Text(s.infoTitle, color = palette.textPrimary) },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                InfoRow("Название", track.title)
-                InfoRow("Исполнитель", track.artist)
-                InfoRow("Альбом", track.album)
-                InfoRow("Длительность", formatDuration(track.durationMs))
-                InfoRow("Файл", track.displayName)
-                InfoRow("Формат", track.mimeType.substringAfter('/').uppercase())
-                InfoRow("Размер", formatFileSize(track.sizeBytes))
-                if (track.bitrateKbps > 0) InfoRow("Битрейт", "${track.bitrateKbps} кбит/с")
-                if (track.sampleRateHz > 0) InfoRow("Частота", "${track.sampleRateHz} Гц")
-                InfoRow("Папка", track.folderPath)
+                InfoRow(s.infoName, track.title)
+                InfoRow(s.infoArtist, track.artist)
+                InfoRow(s.infoAlbum, track.album)
+                InfoRow(s.infoDuration, formatDuration(track.durationMs))
+                InfoRow(s.infoFile, track.displayName)
+                InfoRow(s.infoFormat, track.mimeType.substringAfter('/').uppercase())
+                InfoRow(s.infoSize, formatFileSize(track.sizeBytes, s.mbUnit, s.gbUnit))
+                if (track.bitrateKbps > 0) InfoRow(s.infoBitrate, "${track.bitrateKbps} ${s.kbpsUnit}")
+                if (track.sampleRateHz > 0) InfoRow(s.infoSampleRate, "${track.sampleRateHz} ${s.hzUnit}")
+                InfoRow(s.infoFolder, track.folderPath)
             }
         },
         confirmButton = {
             TextButton(onClick = onDismiss) {
-                Text("Готово", color = palette.accent)
+                Text(s.done, color = palette.accent)
             }
         }
     )
@@ -321,6 +325,7 @@ fun SleepTimerDialog(
     onDismiss: () -> Unit
 ) {
     val palette = VerdantThemeTokens.palette
+    val s = VerdantStringsCurrent
     val options = listOf(10, 15, 30, 45, 60, 90)
     AlertDialog(
         onDismissRequest = onDismiss,
@@ -328,14 +333,14 @@ fun SleepTimerDialog(
         icon = {
             Icon(Icons.Rounded.Bedtime, contentDescription = null, tint = palette.accent)
         },
-        title = { Text("Таймер сна", color = palette.textPrimary) },
+        title = { Text(s.sleepTimerTitle, color = palette.textPrimary) },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 if (remainingSeconds != null && remainingSeconds > 0) {
                     val m = remainingSeconds / 60
-                    val s = remainingSeconds % 60
+                    val sec = remainingSeconds % 60
                     Text(
-                        text = String.format("Осталось: %02d:%02d", m, s),
+                        text = s.sleepRemaining(String.format("%02d:%02d", m, sec)),
                         style = TimecodeTextStyle,
                         color = palette.accent,
                         modifier = Modifier.padding(bottom = 4.dp)
@@ -355,7 +360,7 @@ fun SleepTimerDialog(
                                 modifier = Modifier.weight(1f),
                                 shape = RoundedCornerShape(12.dp)
                             ) {
-                                Text("$minutes мин", color = palette.textPrimary, style = MaterialTheme.typography.labelMedium)
+                                Text(s.minUnit(minutes), color = palette.textPrimary, style = MaterialTheme.typography.labelMedium)
                             }
                         }
                     }
@@ -368,7 +373,7 @@ fun SleepTimerDialog(
                         },
                         modifier = Modifier.align(Alignment.CenterHorizontally)
                     ) {
-                        Text("Отключить таймер", color = MaterialTheme.colorScheme.error)
+                        Text(s.sleepDisable, color = MaterialTheme.colorScheme.error)
                     }
                 }
             }
@@ -376,7 +381,7 @@ fun SleepTimerDialog(
         confirmButton = {},
         dismissButton = {
             TextButton(onClick = onDismiss) {
-                Text("Закрыть", color = palette.textSecondary)
+                Text(s.close, color = palette.textSecondary)
             }
         }
     )
@@ -389,6 +394,7 @@ fun LyricsBottomSheet(
     onDismiss: () -> Unit
 ) {
     val palette = VerdantThemeTokens.palette
+    val s = VerdantStringsCurrent
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     ModalBottomSheet(
         onDismissRequest = onDismiss,
@@ -430,12 +436,12 @@ fun LyricsBottomSheet(
             )
             Spacer(modifier = Modifier.height(6.dp))
             Text(
-                text = "Текст песни недоступен",
+                text = s.lyricsUnavailableTitle,
                 style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold),
                 color = palette.textPrimary
             )
             Text(
-                text = "Для этого локального файла не найден встроенный текст. VERDANT работает офлайн и не загружает тексты из сети.",
+                text = s.lyricsUnavailableBody,
                 style = MaterialTheme.typography.bodyMedium,
                 color = palette.textSecondary,
                 textAlign = TextAlign.Center
@@ -456,6 +462,7 @@ fun EqualizerBottomSheet(
     onDismiss: () -> Unit
 ) {
     val palette = VerdantThemeTokens.palette
+    val s = VerdantStringsCurrent
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     ModalBottomSheet(
         onDismissRequest = onDismiss,
@@ -476,7 +483,7 @@ fun EqualizerBottomSheet(
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Icon(Icons.Rounded.Equalizer, contentDescription = null, tint = palette.accent)
                     Spacer(modifier = Modifier.width(10.dp))
-                    Text("Эквалайзер", style = MaterialTheme.typography.headlineMedium, color = palette.textPrimary)
+                    Text(s.equalizerTitle, style = MaterialTheme.typography.headlineMedium, color = palette.textPrimary)
                 }
                 if (effectsState.eqAvailable) {
                     Switch(
@@ -492,7 +499,7 @@ fun EqualizerBottomSheet(
 
             if (!effectsState.eqAvailable) {
                 Text(
-                    text = "Встроенный аппаратный эквалайзер станет доступен после запуска воспроизведения первого трека (или на устройствах с поддержкой AudioEffect).",
+                    text = s.equalizerUnavailable,
                     style = MaterialTheme.typography.bodyMedium,
                     color = palette.textSecondary
                 )
@@ -504,24 +511,33 @@ fun EqualizerBottomSheet(
                             modifier = Modifier.fillMaxWidth(),
                             horizontalArrangement = Arrangement.SpaceBetween
                         ) {
-                            Text(band.label, color = palette.textPrimary, style = MaterialTheme.typography.labelLarge)
+                            val bandLabel = if (band.centerFreqHz >= 1000) {
+                                "${band.centerFreqHz / 1000} ${s.khzUnit}"
+                            } else {
+                                "${band.centerFreqHz} ${s.hzUnit}"
+                            }
+                            Text(bandLabel, color = palette.textPrimary, style = MaterialTheme.typography.labelLarge)
                             Text(
-                                String.format("%+.1f дБ", db),
+                                String.format("%+.1f %s", db, s.dbUnit),
                                 color = palette.accent,
                                 style = TimecodeTextStyle
                             )
                         }
-                        Slider(
-                            value = band.levelMb.toFloat(),
-                            onValueChange = { onBandChange(band.index, it.toInt().toShort()) },
-                            valueRange = band.minMb.toFloat()..band.maxMb.toFloat(),
-                            enabled = effectsState.eqEnabled,
-                            colors = SliderDefaults.colors(
-                                thumbColor = palette.accent,
-                                activeTrackColor = palette.accent,
-                                inactiveTrackColor = palette.textPrimary.copy(alpha = 0.14f)
+                        if (band.maxMb > band.minMb) {
+                            val minF = band.minMb.toFloat()
+                            val maxF = band.maxMb.toFloat()
+                            Slider(
+                                value = band.levelMb.toFloat().coerceIn(minF, maxF),
+                                onValueChange = { onBandChange(band.index, it.toInt().toShort()) },
+                                valueRange = minF..maxF,
+                                enabled = effectsState.eqEnabled,
+                                colors = SliderDefaults.colors(
+                                    thumbColor = palette.accent,
+                                    activeTrackColor = palette.accent,
+                                    inactiveTrackColor = palette.textPrimary.copy(alpha = 0.14f)
+                                )
                             )
-                        )
+                        }
                     }
                 }
                 Row(
@@ -532,7 +548,7 @@ fun EqualizerBottomSheet(
                         onClick = onReset,
                         modifier = Modifier.weight(1f)
                     ) {
-                        Text("Сбросить", color = palette.textPrimary)
+                        Text(s.reset, color = palette.textPrimary)
                     }
                     if (onOpenSystemEq != null) {
                         Button(
@@ -543,7 +559,7 @@ fun EqualizerBottomSheet(
                             ),
                             modifier = Modifier.weight(1f)
                         ) {
-                            Text("Системный")
+                            Text(s.system)
                         }
                     }
                 }

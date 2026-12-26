@@ -38,6 +38,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.data.model.Track
+import com.example.i18n.VerdantStringsCurrent
 import com.example.playback.PlaybackProgress
 import com.example.ui.theme.VerdantThemeTokens
 import kotlinx.coroutines.flow.StateFlow
@@ -53,6 +54,7 @@ fun MiniPlayerBar(
     modifier: Modifier = Modifier
 ) {
     val palette = VerdantThemeTokens.palette
+    val s = VerdantStringsCurrent
 
     Surface(
         modifier = modifier
@@ -122,7 +124,7 @@ fun MiniPlayerBar(
                     ) {
                         Icon(
                             imageVector = if (isPlaying) Icons.Rounded.Pause else Icons.Rounded.PlayArrow,
-                            contentDescription = if (isPlaying) "Пауза" else "Воспроизвести",
+                            contentDescription = if (isPlaying) s.cdPause else s.cdPlay,
                             tint = palette.onAccent,
                             modifier = Modifier.size(20.dp)
                         )
@@ -135,7 +137,7 @@ fun MiniPlayerBar(
                 ) {
                     Icon(
                         imageVector = Icons.Rounded.SkipNext,
-                        contentDescription = "Следующий трек",
+                        contentDescription = s.cdNext,
                         tint = palette.textPrimary,
                         modifier = Modifier.size(24.dp)
                     )

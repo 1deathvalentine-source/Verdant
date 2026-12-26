@@ -119,15 +119,17 @@ class PlaybackController(
         }
 
         override fun onPlayerError(error: PlaybackException) {
-            val failedTitle = _state.value.currentTrack?.title ?: "файл"
-            onPlaybackError("Не удалось воспроизвести «$failedTitle»")
-            controller?.let { mc ->
-                if (mc.hasNextMediaItem()) {
-                    mc.seekToNextMediaItem()
-                    mc.prepare()
-                    mc.play()
-                } else {
-                    _state.update { it.copy(isPlaying = false, isBuffering = false) }
+            val failedTitle = _state.value.currentTrack?.title ?: "audio"
+            onPlaybackError(failedTitle)
+            runCatching {
+                controller?.let { mc ->
+                    if (mc.hasNextMediaItem()) {
+                        mc.seekToNextMediaItem()
+                        mc.prepare()
+                        mc.play()
+                    } else {
+                        _state.update { it.copy(isPlaying = false, isBuffering = false) }
+                    }
                 }
             }
         }
@@ -366,6 +368,17 @@ class PlaybackController(
                 durationMs = 0L
             )
         }
+        com.example.widget.VerdantWidgetUpdater.updateState(
+            context = context,
+            title = "VERDANT",
+            artist = "",
+            artworkPath = null,
+            updateArtwork = true,
+            hasTrack = false,
+            isPlaying = false,
+            positionMs = 0L,
+            durationMs = 0L
+        )
     }
 
     fun setMediaVolume(volume: Float) {
@@ -431,13 +444,17 @@ class PlaybackController(
                     val pos = mc.currentPosition.coerceAtLeast(0L)
                     // Update ONLY _progress so root app & list screens never recompose!
                     _progress.value = PlaybackProgress(positionMs = pos, durationMs = dur)
-                    if (tick % 8 == 0) {
+                    if (tick % 20 == 0) {
                         val cur = _state.value.currentTrack
+                        val artRef = cur?.artworkPath?.takeIf { it.isNotBlank() }
+                            ?: mc.currentMediaItem?.mediaMetadata?.artworkUri?.toString()?.takeIf { it.isNotBlank() }
                         com.example.widget.VerdantWidgetUpdater.updateState(
                             context = context,
                             title = cur?.title,
                             artist = cur?.artist,
-                            artworkPath = cur?.artworkPath,
+                            artworkPath = artRef,
+                            updateArtwork = cur != null,
+                            hasTrack = cur != null,
                             isPlaying = mc.isPlaying,
                             positionMs = pos,
                             durationMs = dur
@@ -445,7 +462,7 @@ class PlaybackController(
                     }
                     tick++
                 }
-                delay(200L)
+                delay(250L)
             }
         }
     }
@@ -464,16 +481,18 @@ class PlaybackController(
                 val track = trackCatalogMap[item.mediaId] ?: Track(
                     trackKey = item.mediaId,
                     uriString = item.localConfiguration?.uri?.toString() ?: "",
-                    title = item.mediaMetadata.title?.toString() ?: "Без названия",
-                    artist = item.mediaMetadata.artist?.toString() ?: "Неизвестный исполнитель",
-                    album = item.mediaMetadata.albumTitle?.toString() ?: "Неизвестный альбом",
+                    title = item.mediaMetadata.title?.toString() ?: "Untitled",
+                    artist = item.mediaMetadata.artist?.toString() ?: "Unknown artist",
+                    album = item.mediaMetadata.albumTitle?.toString() ?: "Unknown album",
                     durationMs = 0L,
                     dateAddedMs = 0L,
                     sizeBytes = 0L,
                     mimeType = "audio/*",
                     displayName = "",
                     folderPath = "",
-                    artworkPath = item.mediaMetadata.artworkUri?.path,
+                    artworkPath = item.mediaMetadata.artworkUri?.let { uri ->
+                        if (uri.scheme == "content") uri.toString() else uri.path
+                    },
                     bitrateKbps = 0,
                     sampleRateHz = 0,
                     trackNumber = 0
@@ -509,8 +528,11 @@ class PlaybackController(
 
     private fun Track.toMediaItem(): MediaItem {
         val artworkUri = artworkPath?.takeIf { it.isNotBlank() }?.let { path ->
-            val f = File(path)
-            if (f.exists()) Uri.fromFile(f) else null
+            if (path.startsWith("content://") || path.startsWith("file://")) {
+                path.toUri()
+            } else {
+                Uri.fromFile(File(path))
+            }
         }
         val meta = MediaMetadata.Builder()
             .setTitle(title)

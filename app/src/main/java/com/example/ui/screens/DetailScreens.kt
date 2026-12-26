@@ -42,6 +42,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.example.data.model.Track
 import com.example.data.model.formatDuration
+import com.example.i18n.VerdantStringsCurrent
 import com.example.ui.components.ArtworkImage
 import com.example.ui.components.TrackRow
 import com.example.ui.theme.VerdantThemeTokens
@@ -69,6 +70,7 @@ fun CollectionDetailScreen(
 ) {
     BackHandler(onBack = onBack)
     val palette = VerdantThemeTokens.palette
+    val s = VerdantStringsCurrent
     val totalDur = tracks.sumOf { it.durationMs }
 
     LazyColumn(
@@ -108,7 +110,7 @@ fun CollectionDetailScreen(
                         IconButton(onClick = onBack) {
                             Icon(
                                 imageVector = Icons.AutoMirrored.Rounded.ArrowBack,
-                                contentDescription = "Назад",
+                                contentDescription = s.back,
                                 tint = palette.textPrimary
                             )
                         }
@@ -116,12 +118,12 @@ fun CollectionDetailScreen(
                             Row {
                                 if (onRenamePlaylist != null) {
                                     IconButton(onClick = onRenamePlaylist) {
-                                        Icon(Icons.Rounded.Edit, contentDescription = "Переименовать", tint = palette.textPrimary)
+                                        Icon(Icons.Rounded.Edit, contentDescription = s.rename, tint = palette.textPrimary)
                                     }
                                 }
                                 if (onDeletePlaylist != null) {
                                     IconButton(onClick = onDeletePlaylist) {
-                                        Icon(Icons.Rounded.Delete, contentDescription = "Удалить", tint = MaterialTheme.colorScheme.error)
+                                        Icon(Icons.Rounded.Delete, contentDescription = s.delete, tint = MaterialTheme.colorScheme.error)
                                     }
                                 }
                             }
@@ -157,7 +159,7 @@ fun CollectionDetailScreen(
                                     overflow = TextOverflow.Ellipsis
                                 )
                                 Text(
-                                    text = "$subtitle · ${tracks.size} тр." + if (totalDur > 0L) " · ${formatDuration(totalDur)}" else "",
+                                    text = s.detailMeta(subtitle, tracks.size) + if (totalDur > 0L) " · ${formatDuration(totalDur)}" else "",
                                     style = MaterialTheme.typography.bodyLarge,
                                     color = palette.textSecondary
                                 )
@@ -180,7 +182,7 @@ fun CollectionDetailScreen(
                                         ) {
                                             Icon(Icons.Rounded.PlayArrow, contentDescription = null)
                                             Spacer(modifier = Modifier.width(6.dp))
-                                            Text("Слушать")
+                                            Text(s.actionListen)
                                         }
 
                                         OutlinedButton(
@@ -193,7 +195,7 @@ fun CollectionDetailScreen(
                                         ) {
                                             Icon(Icons.Rounded.Shuffle, contentDescription = null, tint = palette.textPrimary)
                                             Spacer(modifier = Modifier.width(6.dp))
-                                            Text("Микс", color = palette.textPrimary)
+                                            Text(s.actionMix, color = palette.textPrimary)
                                         }
                                     }
                                 }
@@ -220,7 +222,7 @@ fun CollectionDetailScreen(
                         )
                         Spacer(modifier = Modifier.height(4.dp))
                         Text(
-                            text = "$subtitle · ${tracks.size} тр." + if (totalDur > 0L) " · ${formatDuration(totalDur)}" else "",
+                            text = s.detailMeta(subtitle, tracks.size) + if (totalDur > 0L) " · ${formatDuration(totalDur)}" else "",
                             style = MaterialTheme.typography.bodyMedium,
                             color = palette.textSecondary,
                             textAlign = TextAlign.Center
@@ -248,7 +250,7 @@ fun CollectionDetailScreen(
                                 ) {
                                     Icon(Icons.Rounded.PlayArrow, contentDescription = null)
                                     Spacer(modifier = Modifier.width(6.dp))
-                                    Text("Слушать")
+                                    Text(s.actionListen)
                                 }
 
                                 OutlinedButton(
@@ -261,7 +263,7 @@ fun CollectionDetailScreen(
                                 ) {
                                     Icon(Icons.Rounded.Shuffle, contentDescription = null, tint = palette.textPrimary)
                                     Spacer(modifier = Modifier.width(6.dp))
-                                    Text("Микс", color = palette.textPrimary)
+                                    Text(s.actionMix, color = palette.textPrimary)
                                 }
                             }
                         }
@@ -279,7 +281,7 @@ fun CollectionDetailScreen(
                     contentAlignment = Alignment.Center
                 ) {
                     Text(
-                        text = "В этой коллекции пока нет треков.",
+                        text = s.detailEmptyCollection,
                         style = MaterialTheme.typography.bodyLarge,
                         color = palette.textSecondary
                     )

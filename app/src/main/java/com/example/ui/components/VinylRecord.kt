@@ -46,6 +46,8 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import coil.compose.AsyncImage
 import coil.request.ImageRequest
+import coil.size.Precision
+import com.example.i18n.VerdantStringsCurrent
 import com.example.ui.theme.VerdantThemeTokens
 import java.io.File
 import kotlin.math.cos
@@ -113,10 +115,11 @@ fun AnimatedVinylRecord(
         label = "tonearmAngle"
     )
 
+    val vinylDesc = VerdantStringsCurrent.cdVinyl
     BoxWithConstraints(
         modifier = modifier
             .aspectRatio(1f)
-            .semantics { contentDescription = "Анимированная виниловая пластинка" },
+            .semantics { contentDescription = vinylDesc },
         contentAlignment = Alignment.Center
     ) {
         val discSize = maxWidth * (if (showTonearm) 0.90f else 1f)
@@ -185,7 +188,7 @@ fun AnimatedVinylRecord(
                         )
                         val grooveStart = outerR * 0.43f
                         val grooveEnd = outerR * 0.955f
-                        val grooveCount = 26
+                        val grooveCount = 18
                         val step = (grooveEnd - grooveStart) / grooveCount
                         val grooveThinStroke = Stroke(width = 1.0f)
                         val grooveGapStroke = Stroke(width = 2.2f)
@@ -214,7 +217,7 @@ fun AnimatedVinylRecord(
 
                             for (i in 0..grooveCount) {
                                 val r = grooveStart + i * step
-                                val isTrackGap = (i == 7 || i == 15 || i == 22)
+                                val isTrackGap = (i == 5 || i == 10 || i == 15)
                                 drawCircle(
                                     color = if (isTrackGap) grooveGapColor else if (i % 2 == 0) grooveEvenColor else grooveOddColor,
                                     radius = r,
@@ -253,7 +256,10 @@ fun AnimatedVinylRecord(
                     validPath?.let { path ->
                         ImageRequest.Builder(context)
                             .data(File(path))
-                            .memoryCacheKey(path)
+                            .size(256)
+                            .precision(Precision.INEXACT)
+                            .allowRgb565(true)
+                            .memoryCacheKey("${path}@256")
                             .diskCacheKey(path)
                             .crossfade(false)
                             .build()

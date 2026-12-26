@@ -65,19 +65,39 @@ private val VerdantShapes = Shapes(
 fun VerdantTheme(
     config: VerdantThemeConfig = VerdantPresets.EmeraldBlack,
     animationsEnabled: Boolean = true,
+    lowEndDevice: Boolean = false,
     content: @Composable () -> Unit
 ) {
-    val animDuration = if (animationsEnabled) 380 else 0
-    val animSpec = tween<Color>(durationMillis = animDuration)
+    val shouldAnimate = animationsEnabled && !lowEndDevice
+    val bg: Color
+    val secBg: Color
+    val elevated: Color
+    val accent: Color
+    val secAccent: Color
+    val txtPrimary: Color
+    val txtSecondary: Color
+    val gradEnd: Color
 
-    val bg by animateColorAsState(config.background, animSpec, label = "bg")
-    val secBg by animateColorAsState(config.secondaryBackground, animSpec, label = "secBg")
-    val elevated by animateColorAsState(config.elevatedSurface, animSpec, label = "elevated")
-    val accent by animateColorAsState(config.accent, animSpec, label = "accent")
-    val secAccent by animateColorAsState(config.secondaryAccent, animSpec, label = "secAccent")
-    val txtPrimary by animateColorAsState(config.textPrimary, animSpec, label = "txtPrimary")
-    val txtSecondary by animateColorAsState(config.textSecondary, animSpec, label = "txtSecondary")
-    val gradEnd by animateColorAsState(config.gradientEnd, animSpec, label = "gradEnd")
+    if (shouldAnimate) {
+        val animSpec = tween<Color>(durationMillis = 200)
+        bg = animateColorAsState(config.background, animSpec, label = "bg").value
+        secBg = animateColorAsState(config.secondaryBackground, animSpec, label = "secBg").value
+        elevated = animateColorAsState(config.elevatedSurface, animSpec, label = "elevated").value
+        accent = animateColorAsState(config.accent, animSpec, label = "accent").value
+        secAccent = animateColorAsState(config.secondaryAccent, animSpec, label = "secAccent").value
+        txtPrimary = animateColorAsState(config.textPrimary, animSpec, label = "txtPrimary").value
+        txtSecondary = animateColorAsState(config.textSecondary, animSpec, label = "txtSecondary").value
+        gradEnd = animateColorAsState(config.gradientEnd, animSpec, label = "gradEnd").value
+    } else {
+        bg = config.background
+        secBg = config.secondaryBackground
+        elevated = config.elevatedSurface
+        accent = config.accent
+        secAccent = config.secondaryAccent
+        txtPrimary = config.textPrimary
+        txtSecondary = config.textSecondary
+        gradEnd = config.gradientEnd
+    }
     val onAccent = contrastingOnColor(accent)
 
     val palette = remember(

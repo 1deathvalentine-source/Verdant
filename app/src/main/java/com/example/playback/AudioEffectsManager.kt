@@ -45,6 +45,7 @@ class AudioEffectsManager(private val context: Context) {
     private val _state = MutableStateFlow(AudioEffectsState())
     val state: StateFlow<AudioEffectsState> = _state.asStateFlow()
 
+    @Synchronized
     fun attachAudioSession(sessionId: Int) {
         if (sessionId <= 0 || sessionId == currentSessionId) return
         release()
@@ -52,43 +53,52 @@ class AudioEffectsManager(private val context: Context) {
 
         try {
             equalizer = Equalizer(0, sessionId).apply {
-                enabled = pendingEqEnabled
-                val count = numberOfBands.toInt()
-                if (pendingBandLevels.size == count) {
-                    val range = bandLevelRange
-                    for (i in 0 until count) {
-                        val clamped = pendingBandLevels[i].coerceIn(range[0].toInt(), range[1].toInt()).toShort()
-                        runCatching { setBandLevel(i.toShort(), clamped) }
+                runCatching { enabled = pendingEqEnabled }
+                val count = runCatching { numberOfBands.toInt() }.getOrDefault(0)
+                if (pendingBandLevels.size == count && count > 0) {
+                    val range = runCatching { bandLevelRange }.getOrNull()
+                    if (range != null && range.size >= 2 && range[1] >= range[0]) {
+                        for (i in 0 until count) {
+                            val clamped = pendingBandLevels[i].coerceIn(range[0].toInt(), range[1].toInt()).toShort()
+                            runCatching { setBandLevel(i.toShort(), clamped) }
+                        }
                     }
                 }
             }
-        } catch (_: Exception) {
+        } catch (_: Throwable) {
             equalizer = null
         }
 
         try {
             loudnessEnhancer = LoudnessEnhancer(sessionId).apply {
-                setTargetGain(if (pendingLoudnessEnabled) 350 else 0)
-                enabled = pendingLoudnessEnabled
+                runCatching {
+                    setTargetGain(if (pendingLoudnessEnabled) 350 else 0)
+                    enabled = pendingLoudnessEnabled
+                }
             }
-        } catch (_: Exception) {
+        } catch (_: Throwable) {
             loudnessEnhancer = null
         }
 
         publishState()
     }
 
+    @Synchronized
     fun applyPersistedPreferences(eqEnabled: Boolean, eqJson: String, loudnessEnabled: Boolean) {
+        val parsed = parseBandLevels(eqJson)
+        if (pendingEqEnabled == eqEnabled && pendingLoudnessEnabled == loudnessEnabled && pendingBandLevels == parsed) {
+            return
+        }
         pendingEqEnabled = eqEnabled
-        pendingBandLevels = parseBandLevels(eqJson)
+        pendingBandLevels = parsed
         pendingLoudnessEnabled = loudnessEnabled
 
         equalizer?.let { eq ->
             runCatching { eq.enabled = eqEnabled }
             val count = runCatching { eq.numberOfBands.toInt() }.getOrDefault(0)
-            if (pendingBandLevels.size == count) {
+            if (pendingBandLevels.size == count && count > 0) {
                 val range = runCatching { eq.bandLevelRange }.getOrNull()
-                if (range != null) {
+                if (range != null && range.size >= 2 && range[1] >= range[0]) {
                     for (i in 0 until count) {
                         val clamped = pendingBandLevels[i].coerceIn(range[0].toInt(), range[1].toInt()).toShort()
                         runCatching { eq.setBandLevel(i.toShort(), clamped) }
@@ -107,23 +117,28 @@ class AudioEffectsManager(private val context: Context) {
         publishState()
     }
 
+    @Synchronized
     fun setEqualizerEnabled(enabled: Boolean) {
         pendingEqEnabled = enabled
         runCatching { equalizer?.enabled = enabled }
         publishState()
     }
 
+    @Synchronized
     fun setBandLevel(bandIndex: Short, levelMb: Short) {
         runCatching {
             equalizer?.let { eq ->
                 val range = eq.bandLevelRange
-                val clamped = levelMb.toInt().coerceIn(range[0].toInt(), range[1].toInt()).toShort()
-                eq.setBandLevel(bandIndex, clamped)
+                if (range.size >= 2 && range[1] >= range[0]) {
+                    val clamped = levelMb.toInt().coerceIn(range[0].toInt(), range[1].toInt()).toShort()
+                    eq.setBandLevel(bandIndex, clamped)
+                }
             }
         }
         publishState()
     }
 
+    @Synchronized
     fun resetBands() {
         runCatching {
             equalizer?.let { eq ->
@@ -135,6 +150,7 @@ class AudioEffectsManager(private val context: Context) {
         publishState()
     }
 
+    @Synchronized
     fun setLoudnessEnabled(enabled: Boolean) {
         pendingLoudnessEnabled = enabled
         runCatching {
@@ -153,49 +169,55 @@ class AudioEffectsManager(private val context: Context) {
     }
 
     fun getSystemEqualizerIntent(): Intent? {
-        val intent = Intent(AudioEffect.ACTION_DISPLAY_AUDIO_EFFECT_CONTROL_PANEL).apply {
-            putExtra(AudioEffect.EXTRA_AUDIO_SESSION, currentSessionId)
-            putExtra(AudioEffect.EXTRA_PACKAGE_NAME, context.packageName)
-            putExtra(AudioEffect.EXTRA_CONTENT_TYPE, AudioEffect.CONTENT_TYPE_MUSIC)
-        }
-        return if (intent.resolveActivity(context.packageManager) != null) intent else null
+        return runCatching {
+            val intent = Intent(AudioEffect.ACTION_DISPLAY_AUDIO_EFFECT_CONTROL_PANEL).apply {
+                putExtra(AudioEffect.EXTRA_AUDIO_SESSION, currentSessionId)
+                putExtra(AudioEffect.EXTRA_PACKAGE_NAME, context.packageName)
+                putExtra(AudioEffect.EXTRA_CONTENT_TYPE, AudioEffect.CONTENT_TYPE_MUSIC)
+            }
+            if (intent.resolveActivity(context.packageManager) != null) intent else null
+        }.getOrNull()
     }
 
-    fun getActiveOutputDeviceLabel(): String {
-        val audioManager = context.getSystemService(Context.AUDIO_SERVICE) as? AudioManager
-            ?: return "Аудиовыход устройства"
-        val outputs = audioManager.getDevices(AudioManager.GET_DEVICES_OUTPUTS)
-        val priority = listOf(
-            AudioDeviceInfo.TYPE_BLUETOOTH_A2DP,
-            AudioDeviceInfo.TYPE_BLE_HEADSET,
-            AudioDeviceInfo.TYPE_BLE_SPEAKER,
-            AudioDeviceInfo.TYPE_USB_HEADSET,
-            AudioDeviceInfo.TYPE_WIRED_HEADPHONES,
-            AudioDeviceInfo.TYPE_WIRED_HEADSET,
-            AudioDeviceInfo.TYPE_BUILTIN_SPEAKER
-        )
-        val selected = priority.firstNotNullOfOrNull { type ->
-            outputs.firstOrNull { it.type == type }
-        } ?: outputs.firstOrNull()
+    fun getActiveOutputDeviceLabel(
+        strings: com.example.i18n.VerdantStrings = com.example.i18n.EnglishStrings
+    ): String {
+        return runCatching {
+            val audioManager = context.getSystemService(Context.AUDIO_SERVICE) as? AudioManager
+                ?: return@runCatching strings.outputDeviceGeneric
+            val outputs = audioManager.getDevices(AudioManager.GET_DEVICES_OUTPUTS)
+            val priority = listOf(
+                AudioDeviceInfo.TYPE_BLUETOOTH_A2DP,
+                AudioDeviceInfo.TYPE_BLE_HEADSET,
+                AudioDeviceInfo.TYPE_BLE_SPEAKER,
+                AudioDeviceInfo.TYPE_USB_HEADSET,
+                AudioDeviceInfo.TYPE_WIRED_HEADPHONES,
+                AudioDeviceInfo.TYPE_WIRED_HEADSET,
+                AudioDeviceInfo.TYPE_BUILTIN_SPEAKER
+            )
+            val selected = priority.firstNotNullOfOrNull { type ->
+                outputs.firstOrNull { it.type == type }
+            } ?: outputs.firstOrNull()
 
-        return when (selected?.type) {
-            AudioDeviceInfo.TYPE_BLUETOOTH_A2DP,
-            AudioDeviceInfo.TYPE_BLUETOOTH_SCO -> {
-                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P && !selected.productName.isNullOrBlank()) {
-                    "Bluetooth · ${selected.productName}"
-                } else {
-                    "Bluetooth-аудио"
+            when (selected?.type) {
+                AudioDeviceInfo.TYPE_BLUETOOTH_A2DP,
+                AudioDeviceInfo.TYPE_BLUETOOTH_SCO -> {
+                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P && !selected.productName.isNullOrBlank()) {
+                        "Bluetooth · ${selected.productName}"
+                    } else {
+                        strings.outputBtGeneric
+                    }
                 }
+                AudioDeviceInfo.TYPE_BLE_HEADSET,
+                AudioDeviceInfo.TYPE_BLE_SPEAKER -> "Bluetooth LE"
+                AudioDeviceInfo.TYPE_WIRED_HEADPHONES,
+                AudioDeviceInfo.TYPE_WIRED_HEADSET -> strings.outputWired
+                AudioDeviceInfo.TYPE_USB_HEADSET,
+                AudioDeviceInfo.TYPE_USB_DEVICE -> strings.outputUsb
+                AudioDeviceInfo.TYPE_BUILTIN_SPEAKER -> strings.outputSpeaker
+                else -> strings.outputDeviceGeneric
             }
-            AudioDeviceInfo.TYPE_BLE_HEADSET,
-            AudioDeviceInfo.TYPE_BLE_SPEAKER -> "Bluetooth LE"
-            AudioDeviceInfo.TYPE_WIRED_HEADPHONES,
-            AudioDeviceInfo.TYPE_WIRED_HEADSET -> "Проводные наушники"
-            AudioDeviceInfo.TYPE_USB_HEADSET,
-            AudioDeviceInfo.TYPE_USB_DEVICE -> "USB-аудио"
-            AudioDeviceInfo.TYPE_BUILTIN_SPEAKER -> "Динамик устройства"
-            else -> "Аудиовыход устройства"
-        }
+        }.getOrDefault(strings.outputDeviceGeneric)
     }
 
     private fun publishState() {
@@ -203,15 +225,16 @@ class AudioEffectsManager(private val context: Context) {
         val bands = if (eq != null) {
             runCatching {
                 val range = eq.bandLevelRange
+                if (range.size < 2 || range[1] < range[0]) return@runCatching emptyList()
                 val count = eq.numberOfBands.toInt()
                 buildList {
                     for (i in 0 until count) {
                         val idx = i.toShort()
                         val freqHz = eq.getCenterFreq(idx) / 1000
                         val label = if (freqHz >= 1000) {
-                            "${freqHz / 1000} кГц"
+                            "${freqHz / 1000} kHz"
                         } else {
-                            "$freqHz Гц"
+                            "$freqHz Hz"
                         }
                         add(
                             EqBandInfo(
@@ -230,16 +253,20 @@ class AudioEffectsManager(private val context: Context) {
             emptyList()
         }
 
+        val eqEnabledSafe = runCatching { eq?.enabled }.getOrNull() ?: pendingEqEnabled
+        val loudnessEnabledSafe = runCatching { loudnessEnhancer?.enabled }.getOrNull() ?: pendingLoudnessEnabled
+
         _state.value = AudioEffectsState(
             eqAvailable = eq != null && bands.isNotEmpty(),
-            eqEnabled = eq?.enabled ?: pendingEqEnabled,
+            eqEnabled = eqEnabledSafe,
             bands = bands,
-            loudnessEnabled = loudnessEnhancer?.enabled ?: pendingLoudnessEnabled,
+            loudnessEnabled = loudnessEnabledSafe,
             loudnessAvailable = loudnessEnhancer != null,
             audioSessionId = currentSessionId
         )
     }
 
+    @Synchronized
     fun release() {
         runCatching { equalizer?.release() }
         runCatching { loudnessEnhancer?.release() }

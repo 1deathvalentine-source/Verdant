@@ -67,6 +67,8 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import com.example.i18n.VerdantStrings
+import com.example.i18n.VerdantStringsCurrent
 import com.example.ui.components.TextInputDialog
 import com.example.ui.components.VerdantBrandMark
 import com.example.ui.theme.TimecodeTextStyle
@@ -77,12 +79,20 @@ import com.example.ui.theme.contrastingOnColor
 import com.example.ui.theme.toHexString
 import com.example.ui.theme.toUnsignedArgbLong
 
-private enum class ThemeColorTarget(val label: String) {
-    ACCENT("Акцент"),
-    SECONDARY("Вторичный"),
-    BACKGROUND("Фон"),
-    SURFACE("Карточки"),
-    GRADIENT("Градиент")
+private enum class ThemeColorTarget {
+    ACCENT,
+    SECONDARY,
+    BACKGROUND,
+    SURFACE,
+    GRADIENT;
+
+    fun label(s: VerdantStrings): String = when (this) {
+        ACCENT -> s.studioTargetAccent
+        SECONDARY -> s.studioTargetSecondary
+        BACKGROUND -> s.studioTargetBackground
+        SURFACE -> s.studioTargetSurface
+        GRADIENT -> s.studioTargetGradient
+    }
 }
 
 private val QuickAccentSwatches = listOf(
@@ -112,6 +122,7 @@ fun CustomThemeStudioScreen(
 ) {
     BackHandler(onBack = onBack)
     val palette = VerdantThemeTokens.palette
+    val s = VerdantStringsCurrent
 
     var draft by remember(currentTheme.id) { mutableStateOf(currentTheme) }
     var target by remember { mutableStateOf(ThemeColorTarget.ACCENT) }
@@ -193,7 +204,7 @@ fun CustomThemeStudioScreen(
                             cornerRadius = 9.dp
                         )
                         Text(
-                            text = "ПРЕДПРОСМОТР",
+                            text = s.studioPreview,
                             style = MaterialTheme.typography.labelSmall,
                             color = draft.accent
                         )
@@ -239,7 +250,7 @@ fun CustomThemeStudioScreen(
                     }
 
                     Column(modifier = Modifier.weight(1f)) {
-                        Text("Ночной винил", color = Color.White, style = MaterialTheme.typography.titleMedium)
+                        Text(s.studioSampleTrack, color = Color.White, style = MaterialTheme.typography.titleMedium)
                         Text("VERDANT Studio", color = draft.textSecondary, style = MaterialTheme.typography.bodySmall)
                         Spacer(modifier = Modifier.height(6.dp))
                         Box(
@@ -288,7 +299,7 @@ fun CustomThemeStudioScreen(
                     onClick = { target = item },
                     label = {
                         Text(
-                            item.label,
+                            item.label(s),
                             color = if (selected) palette.onAccent else palette.textPrimary
                         )
                     },
@@ -423,7 +434,7 @@ fun CustomThemeStudioScreen(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.SpaceBetween
             ) {
-                Text("Фоновый градиент", style = MaterialTheme.typography.titleMedium, color = palette.textPrimary)
+                Text(s.studioGradientToggle, style = MaterialTheme.typography.titleMedium, color = palette.textPrimary)
                 Switch(
                     checked = draft.gradientEnabled,
                     onCheckedChange = { draft = draft.copy(gradientEnabled = it) },
@@ -443,7 +454,7 @@ fun CustomThemeStudioScreen(
                     modifier = Modifier.weight(1f).height(50.dp),
                     shape = RoundedCornerShape(14.dp)
                 ) {
-                    Text("Применить", color = palette.textPrimary)
+                    Text(s.apply, color = palette.textPrimary)
                 }
                 Button(
                     onClick = { showSaveDialog = true },
@@ -459,7 +470,7 @@ fun CustomThemeStudioScreen(
                 ) {
                     Icon(Icons.Rounded.Save, contentDescription = null, modifier = Modifier.size(18.dp))
                     Spacer(modifier = Modifier.width(6.dp))
-                    Text("Сохранить")
+                    Text(s.save)
                 }
             }
         }
@@ -469,7 +480,7 @@ fun CustomThemeStudioScreen(
         if (savedThemes.isNotEmpty()) {
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 Text(
-                    text = "СОХРАНЁННЫЕ ТЕМЫ",
+                    text = s.studioSavedThemes,
                     style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
                     color = palette.accent
                 )
@@ -505,10 +516,10 @@ fun CustomThemeStudioScreen(
                             modifier = Modifier.weight(1f)
                         )
                         IconButton(onClick = { renamingTheme = saved }) {
-                            Icon(Icons.Rounded.Edit, contentDescription = "Переименовать", tint = palette.textSecondary, modifier = Modifier.size(20.dp))
+                            Icon(Icons.Rounded.Edit, contentDescription = s.rename, tint = palette.textSecondary, modifier = Modifier.size(20.dp))
                         }
                         IconButton(onClick = { onDeleteTheme(saved.id) }) {
-                            Icon(Icons.Rounded.Delete, contentDescription = "Удалить", tint = MaterialTheme.colorScheme.error, modifier = Modifier.size(20.dp))
+                            Icon(Icons.Rounded.Delete, contentDescription = s.delete, tint = MaterialTheme.colorScheme.error, modifier = Modifier.size(20.dp))
                         }
                     }
                 }
@@ -541,9 +552,9 @@ fun CustomThemeStudioScreen(
                 ) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         IconButton(onClick = onBack) {
-                            Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = "Назад", tint = palette.textPrimary)
+                            Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = s.back, tint = palette.textPrimary)
                         }
-                        Text("Студия тем", style = MaterialTheme.typography.headlineLarge, color = palette.textPrimary)
+                        Text(s.themeStudioTitle, style = MaterialTheme.typography.headlineLarge, color = palette.textPrimary)
                     }
                     IconButton(
                         onClick = {
@@ -551,7 +562,7 @@ fun CustomThemeStudioScreen(
                             onRestoreDefault()
                         }
                     ) {
-                        Icon(Icons.Rounded.RestartAlt, contentDescription = "По умолчанию", tint = palette.accent)
+                        Icon(Icons.Rounded.RestartAlt, contentDescription = s.studioRestoreDefault, tint = palette.accent)
                     }
                 }
 
@@ -598,9 +609,9 @@ fun CustomThemeStudioScreen(
                     ) {
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             IconButton(onClick = onBack) {
-                                Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = "Назад", tint = palette.textPrimary)
+                                Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = s.back, tint = palette.textPrimary)
                             }
-                            Text("Студия тем", style = MaterialTheme.typography.headlineLarge, color = palette.textPrimary)
+                            Text(s.themeStudioTitle, style = MaterialTheme.typography.headlineLarge, color = palette.textPrimary)
                         }
                         IconButton(
                             onClick = {
@@ -608,7 +619,7 @@ fun CustomThemeStudioScreen(
                                 onRestoreDefault()
                             }
                         ) {
-                            Icon(Icons.Rounded.RestartAlt, contentDescription = "По умолчанию", tint = palette.accent)
+                            Icon(Icons.Rounded.RestartAlt, contentDescription = s.studioRestoreDefault, tint = palette.accent)
                         }
                     }
                 }
@@ -625,10 +636,10 @@ fun CustomThemeStudioScreen(
 
     if (showSaveDialog) {
         TextInputDialog(
-            title = "Сохранить тему",
-            hint = "Например, Неоновый лес",
-            initialValue = if (draft.isCustom) draft.name else "Моя тема",
-            confirmText = "Сохранить",
+            title = s.studioSaveTitle,
+            hint = s.studioNameHint,
+            initialValue = if (draft.isCustom) draft.name else s.studioDefaultName,
+            confirmText = s.save,
             onDismiss = { showSaveDialog = false },
             onConfirm = { newName ->
                 val newTheme = draft.copy(
@@ -644,10 +655,10 @@ fun CustomThemeStudioScreen(
 
     renamingTheme?.let { t ->
         TextInputDialog(
-            title = "Переименовать тему",
-            hint = "Новое название",
+            title = s.studioRenameTitle,
+            hint = s.newNameHint,
             initialValue = t.name,
-            confirmText = "Сохранить",
+            confirmText = s.save,
             onDismiss = { renamingTheme = null },
             onConfirm = { newName -> onRenameTheme(t.id, newName) }
         )

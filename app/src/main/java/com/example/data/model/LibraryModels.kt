@@ -1,6 +1,7 @@
 package com.example.data.model
 
 import androidx.compose.runtime.Immutable
+import com.example.i18n.AppLanguage
 
 @Immutable
 data class Track(
@@ -99,7 +100,8 @@ data class AppSettings(
     val loudnessNormalizationEnabled: Boolean = false,
     val sortOrder: SortOrder = SortOrder.TITLE,
     val eqEnabled: Boolean = false,
-    val eqBandLevelsJson: String = ""
+    val eqBandLevelsJson: String = "",
+    val appLanguage: AppLanguage = AppLanguage.SYSTEM
 )
 
 @Immutable
@@ -126,12 +128,12 @@ fun formatDuration(ms: Long): String {
     }
 }
 
-fun formatFileSize(bytes: Long): String {
-    if (bytes <= 0L) return "0 МБ"
+fun formatFileSize(bytes: Long, mbUnit: String = "MB", gbUnit: String = "GB"): String {
+    if (bytes <= 0L) return "0 $mbUnit"
     val mb = bytes.toDouble() / (1024.0 * 1024.0)
     return if (mb >= 1024.0) {
-        String.format("%.2f ГБ", mb / 1024.0)
+        String.format("%.2f %s", mb / 1024.0, gbUnit)
     } else {
-        String.format("%.1f МБ", mb)
+        String.format("%.1f %s", mb, mbUnit)
     }
 }
